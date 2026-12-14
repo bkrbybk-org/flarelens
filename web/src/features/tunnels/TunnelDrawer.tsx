@@ -16,6 +16,7 @@ import {
 } from "./types";
 import { compareCloudflaredVersions } from "./cloudflared-version";
 import { mappingRowKey } from "./types";
+import { TunnelHistorySection } from "./TunnelHistory";
 
 /** `cloudflared` opens four edge connections per process. Mirrors the worker's constant. */
 const EXPECTED_CONNECTIONS = 4;
@@ -267,6 +268,7 @@ export function TunnelDrawer({ tunnel, rows, privateRoutes, latestCloudflared, t
 						<Fact label="Created">{when(tunnel.createdAt)}</Fact>
 						<Fact label="Data centers">{tunnel.colos.length ? tunnel.colos.join(", ").toUpperCase() : "—"}</Fact>
 					</dl>
+					<TunnelHistorySection key={tunnel.id} tunnelId={tunnel.id} token={token} accountId={accountId} />
 
 					{tunnel.health.length > 0 && (
 						<ul className="space-y-1.5">

@@ -265,6 +265,10 @@ export function fetchTunnelMap<T>(token: string, accountId: string, opts?: { fre
 }
 
 /** On-demand connector metrics read — not cached, so a plain (non-cached) fetch. */
+export function fetchTunnelHistory<T>(token: string, accountId: string, tunnelId: string): Promise<T> {
+	return apiFetch<T>(`/api/tunnels/${encodeURIComponent(tunnelId)}/history?account_id=${encodeURIComponent(accountId)}`, token);
+}
+
 export function fetchTunnelMetrics<T>(token: string, accountId: string, tunnelId: string): Promise<T> {
 	return apiFetch<T>(`/api/tunnels/${encodeURIComponent(tunnelId)}/metrics?account_id=${encodeURIComponent(accountId)}`, token);
 }

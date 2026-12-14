@@ -14,6 +14,7 @@ import type { App } from "../env";
 import { getLatestCloudflaredCached, versionBehindNote } from "../lib/cloudflared-version";
 import { fetchTunnelMetrics, isValidTunnelId, parseTunnelMetricsConfig } from "../lib/tunnel-metrics";
 import type { MetricsFetchError } from "../lib/tunnel-metrics";
+import { fetchTunnelHistory } from "../lib/tunnel-history";
 
 /** Human-readable reason for each metrics-fetch failure kind — never the raw upstream body/headers. */
 function metricsErrorMessage(error: MetricsFetchError): string {
@@ -188,5 +189,38 @@ export function registerTunnelRoutes(app: App): void {
 			return c.json({ success: false, errors: [{ message: metricsErrorMessage(result.error) }] }, 502);
 		}
 		return c.json({ success: true, result: { metrics: result.metrics, fetchedAt: result.fetchedAt } }, 200);
+	});
+
+	// Who created the tunnel and who last changed it, from the audit log. Read when the drawer
+	// opens, for one tunnel, so the map itself makes no audit calls.
+	app.get("/api/tunnels/:tunnelId/history", async (c) => {
+		const auth = await resolveAuth(c.req.raw, c.env);
+		if (!auth.ok) {
+			return c.json({ success: false, errors: [{ message: auth.message }] }, auth.status);
+		}
+		const accountId = validHexId(c.req.query("account_id"));
+		if (!accountId) {
+			return c.json({ success: false, errors: [{ message: "Invalid account_id" }] }, 400);
+		}
+		const scope = assertAllowedScope(auth.auth, c.env, { accountId });
+		if (scope) {
+			return c.json({ success: false, errors: [{ message: scope.message }] }, scope.status);
+		}
+		const tunnelId = c.req.param("tunnelId");
+		if (!isValidTunnelId(tunnelId)) {
+			return c.json({ success: false, errors: [{ message: "Invalid tunnelId" }] }, 400);
+		}
+		const token = auth.auth.token;
+		// The tunnel must be this account's: its id is what the audit log is filtered on.
+		const { status, data } = await fetchCloudflare<{ id: string; created_at?: string }>(`/accounts/${accountId}/cfd_tunnel/${tunnelId}`, token);
+		if (status !== 200 || !data.success || !data.result) {
+			return c.json({ success: false, errors: [{ message: "Tunnel does not belong to this account." }] }, status === 401 || status === 403 ? status : 404);
+		}
+		const tunnel = data.result as unknown as { id: string; created_at?: string };
+		try {
+			return c.json({ success: true, result: await fetchTunnelHistory(accountId, token, tunnel.id, tunnel.created_at || null) });
+		} catch (err) {
+			return c.json({ success: false, errors: [{ message: err instanceof Error ? err.message : "Failed to read the audit log" }] }, 502);
+		}
 	});
 }

@@ -703,6 +703,26 @@ export function buildOpenApiDocument({ version, serverUrl }: OpenApiOptions): Re
 					},
 				},
 			},
+			"/api/tunnels/{tunnelId}/history": {
+				get: {
+					tags: ["Tunnels"],
+					summary: "Who created a tunnel and who last changed it",
+					description:
+						"From the account's v2 audit log (Account Settings: Read). The tunnel is verified to belong to the account first. The creator is the successful tunnel create logged just before the tunnel's `created_at` (the create carries no tunnel id); several creates that close together by different actors are reported as ambiguous in `createdByNote`, as is a tunnel older than the log's 18-month reach. `lastChange` is the latest successful `update` filed under the tunnel's id, and `changes` counts them since `searchedSince` (`changesTruncated` past 1,000). Actor IPs and request bodies are never read.",
+					parameters: [
+						{ name: "tunnelId", in: "path", required: true, schema: { type: "string" }, description: "Cloudflare Tunnel id." },
+						accountIdQuery,
+					],
+					responses: {
+						200: okJson(successEnvelope({ type: "object" })),
+						400: response400,
+						401: response401,
+						403: response403,
+						404: response404,
+						502: response502,
+					},
+				},
+			},
 			"/api/waf/events": {
 				post: {
 					tags: ["WAF"],
