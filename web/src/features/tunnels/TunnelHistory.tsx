@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ApiError, fetchTunnelHistory } from "../../api/client";
+import { ApiError, fetchTunnelHistories, fetchTunnelHistory } from "../../api/client";
 import { ALERT_WARN, MUTED } from "../../lib/ui";
 import { relativeTime } from "../../lib/waf/format";
 
@@ -44,29 +44,68 @@ function day(iso: string): string {
 	return Number.isFinite(d.getTime()) ? d.toLocaleDateString() : iso;
 }
 
+export type HistoriesState = { status: "loading" } | { status: "error"; message: string } | { status: "loaded"; histories: Record<string, TunnelHistory> };
+
+/**
+ * Every tunnel's history in one read, for the tunnel list. `requestKey` names what is loaded —
+ * null loads nothing — and a new key reloads; a result for an older key reads as loading.
+ */
+export function useTunnelHistories(token: string, accountId: string, requestKey: string | null): HistoriesState {
+	const [state, setState] = useState<{ key: string; value: HistoriesState } | null>(null);
+	useEffect(() => {
+		if (!requestKey) return;
+		let live = true;
+		fetchTunnelHistories<{ histories: Record<string, TunnelHistory> }>(token, accountId).then(
+			(result) => live && setState({ key: requestKey, value: { status: "loaded", histories: result.histories } }),
+			(err: unknown) => live && setState({ key: requestKey, value: { status: "error", message: err instanceof ApiError ? err.message : "The audit log could not be read." } }),
+		);
+		return () => {
+			live = false;
+		};
+	}, [token, accountId, requestKey]);
+	return state && state.key === requestKey ? state.value : { status: "loading" };
+}
+
+/** One line for the tunnel list: who made it, and the latest change. */
+export function TunnelHistoryLine({ history }: { history: TunnelHistory }) {
+	const creator = history.createdBy ? history.createdBy.label : history.firstActivity ? `unknown (first activity: ${history.firstActivity.actor.label})` : "unknown";
+	return (
+		<span className={`block w-full truncate text-xs ${MUTED}`} title={history.createdByNote}>
+			Created by {creator}
+			{history.lastChange ? ` · changed ${relativeTime(history.lastChange.time)} by ${history.lastChange.actor.label}` : ` · no change since ${day(history.searchedSince)}`}
+		</span>
+	);
+}
+
 /**
  * Who created the tunnel and who last changed it. Cloudflare's tunnel API names neither, so this
- * reads the account audit log, for this tunnel only, when the drawer opens.
+ * reads the account audit log. The page's one read for all tunnels is passed in as `history`
+ * (or `pending` while it runs); without either, this tunnel alone is read when the drawer opens.
  */
-export function TunnelHistorySection({ tunnelId, token, accountId }: { tunnelId: string; token: string; accountId: string }) {
+export function TunnelHistorySection({ tunnelId, token, accountId, history, pending }: { tunnelId: string; token: string; accountId: string; history?: TunnelHistory; pending?: boolean }) {
 	const [state, setState] = useState<State>({ status: "loading" });
+	const own = !history && !pending;
 
 	useEffect(() => {
+		if (!own) return;
 		// Mounted per tunnel (keyed by id), so it starts in "loading" and needs no reset here.
 		let live = true;
 		fetchTunnelHistory<TunnelHistory>(token, accountId, tunnelId).then(
-			(history) => live && setState({ status: "loaded", history }),
+			(result) => live && setState({ status: "loaded", history: result }),
 			(err: unknown) => live && setState({ status: "error", message: err instanceof ApiError ? err.message : "The audit log could not be read." }),
 		);
 		return () => {
 			live = false;
 		};
-	}, [tunnelId, token, accountId]);
+	}, [own, tunnelId, token, accountId]);
 
-	if (state.status === "loading") return <p className={`text-xs ${MUTED}`}>Reading the audit log for who created and changed this tunnel…</p>;
+	if (history) return <TunnelHistoryView history={history} />;
+	if (pending || state.status === "loading") return <p className={`text-xs ${MUTED}`}>Reading the audit log for who created and changed this tunnel…</p>;
 	if (state.status === "error") return <p className={`${ALERT_WARN} !px-3 !py-2 text-xs`}>Who created and changed this tunnel is unknown: {state.message}.</p>;
+	return <TunnelHistoryView history={state.history} />;
+}
 
-	const { history } = state;
+function TunnelHistoryView({ history }: { history: TunnelHistory }) {
 	return (
 		<dl className="space-y-1.5" aria-label="Tunnel history">
 			<div className="flex justify-between gap-3 text-sm">

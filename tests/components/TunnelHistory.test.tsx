@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TunnelHistorySection, actorText } from "../../web/src/features/tunnels/TunnelHistory";
+import { TunnelHistoryLine, TunnelHistorySection, actorText, type TunnelHistory } from "../../web/src/features/tunnels/TunnelHistory";
 
 const TUNNEL_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const reply = (body: unknown, status = 200) =>
@@ -73,5 +73,42 @@ describe("TunnelHistorySection", () => {
 	it("labels the way a change arrived", () => {
 		expect(actorText({ label: "terraform", type: "account", context: "api_token" })).toBe("terraform (API token)");
 		expect(actorText({ label: "system", type: "system", context: "" })).toBe("system");
+	});
+});
+
+const LEAD: TunnelHistory = {
+	createdAt: "2026-08-25T10:08:47Z",
+	createdBy: null,
+	createdByNote: "No tunnel create was found in the audit log around its creation time.",
+	firstActivity: { time: "2026-08-25T10:09:41Z", actor: { label: "dana@example.com", type: "user", context: "dash" }, description: "Create Tunnel management token" },
+	lastChange: null,
+	changes: 0,
+	changesTruncated: false,
+	searchedSince: "2026-08-25T10:07:47Z",
+};
+
+describe("TunnelHistoryLine", () => {
+	it("marks a first activity as a lead and says when nothing changed", () => {
+		render(<TunnelHistoryLine history={LEAD} />);
+		const line = screen.getByText(/^Created by unknown \(first activity: dana@example\.com\) · no change since /);
+		expect(line).toHaveAttribute("title", LEAD.createdByNote);
+	});
+});
+
+describe("TunnelHistorySection with the list's read", () => {
+	it("shows the history it is given without reading the audit log again", () => {
+		const fetchMock = vi.fn();
+		vi.stubGlobal("fetch", fetchMock);
+		render(<TunnelHistorySection tunnelId={TUNNEL_ID} token="t" accountId="11111111111111111111111111111111" history={LEAD} />);
+		expect(screen.getByText(/First activity: dana@example\.com \(dashboard\)/)).toBeInTheDocument();
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("waits on the list's read rather than starting its own", () => {
+		const fetchMock = vi.fn();
+		vi.stubGlobal("fetch", fetchMock);
+		render(<TunnelHistorySection tunnelId={TUNNEL_ID} token="t" accountId="11111111111111111111111111111111" pending />);
+		expect(screen.getByText(/Reading the audit log/)).toBeInTheDocument();
+		expect(fetchMock).not.toHaveBeenCalled();
 	});
 });

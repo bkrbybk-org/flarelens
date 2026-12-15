@@ -152,3 +152,78 @@ describe("GET /api/tunnels/:tunnelId/history", () => {
 		expect(((await res.json()) as { errors: { message: string }[] }).errors[0].message).toMatch(/Account Settings: Read/);
 	});
 });
+
+describe("GET /api/tunnels/history", () => {
+	const OTHER_ID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+	const OTHER_CREATED = "2026-11-20T10:00:00Z";
+	const call = () => app.request(`/api/tunnels/history?account_id=${ACCOUNT}`, { headers: auth }, ENV);
+
+	it("reads every tunnel's history from two account-wide audit reads, grouped by tunnel", async () => {
+		const audit: URL[] = [];
+		globalThis.fetch = vi.fn(async (input) => {
+			const url = new URL(String(input));
+			if (url.pathname.endsWith("/cfd_tunnel"))
+				return json({ success: true, result: [{ id: TUNNEL_ID, created_at: CREATED }, { id: OTHER_ID, created_at: OTHER_CREATED }], result_info: { total_pages: 1 } });
+			if (url.pathname.endsWith("/logs/audit")) {
+				audit.push(url);
+				if (url.searchParams.get("action_type") === "create")
+					return json({
+						success: true,
+						result: [
+							// No create logged for OTHER_ID; its install-token fetch is the lead.
+							{ action: { type: "create", result: "success", time: "2026-11-20T10:03:00Z", description: "Create Tunnel management token" }, actor: { type: "user", context: "dash", email: "dana@example.com", ip_address: "203.0.113.9" }, resource: { product: "cfd_tunnel", type: "management", id: OTHER_ID } },
+							create("2026-11-15T08:40:40.046Z", "alice@example.com"),
+						],
+					});
+				return json({ success: true, result: [update("2026-11-26T03:10:07Z", "carol@example.com"), update("2026-11-20T00:00:00Z", "alice@example.com")], result_info: {} });
+			}
+			throw new Error(`unexpected ${url}`);
+		}) as typeof fetch;
+		const res = await call();
+		expect(res.status).toBe(200);
+		const text = await res.text();
+		expect(text).not.toContain("203.0.113.9");
+		const { histories } = JSON.parse(text).result;
+		expect(histories[TUNNEL_ID].createdBy.label).toBe("alice@example.com");
+		expect(histories[TUNNEL_ID].lastChange.actor.label).toBe("carol@example.com");
+		expect(histories[TUNNEL_ID].changes).toBe(2);
+		expect(histories[OTHER_ID].createdBy).toBeNull();
+		expect(histories[OTHER_ID].firstActivity.actor.label).toBe("dana@example.com");
+		expect(histories[OTHER_ID].lastChange).toBeNull();
+		expect(audit).toHaveLength(2);
+		for (const url of audit) {
+			expect(url.searchParams.get("resource_product")).toBe("cfd_tunnel");
+			expect(url.searchParams.get("resource_id")).toBeNull();
+			// Back to the oldest tunnel's creation, not the log's full reach.
+			expect(url.searchParams.get("since")).toBe("2026-11-15T08:39:40Z");
+		}
+	});
+
+	it("follows the audit cursor and says when the oldest events were left unread", async () => {
+		let pages = 0;
+		globalThis.fetch = vi.fn(async (input) => {
+			const url = new URL(String(input));
+			if (url.pathname.endsWith("/cfd_tunnel")) return json({ success: true, result: [{ id: TUNNEL_ID, created_at: CREATED }], result_info: { total_pages: 1 } });
+			if (url.searchParams.get("action_type") === "create") return json({ success: true, result: [] });
+			pages++;
+			// Always another page: the read stops at its page cap.
+			return json({ success: true, result: [update("2026-12-01T00:00:00Z", "carol@example.com")], result_info: { cursor: `c${pages}` } });
+		}) as typeof fetch;
+		const { result } = (await (await call()).json()) as { result: { histories: Record<string, { changes: number; changesTruncated: boolean }> } };
+		expect(pages).toBe(5);
+		expect(result.histories[TUNNEL_ID].changes).toBe(5);
+		expect(result.histories[TUNNEL_ID].changesTruncated).toBe(true);
+	});
+
+	it("passes on a tunnel-list refusal and an audit log error", async () => {
+		globalThis.fetch = vi.fn(async () => json({ success: false, errors: [{ message: "Authentication error" }] }, 403)) as typeof fetch;
+		expect((await call()).status).toBe(403);
+		globalThis.fetch = vi.fn(async (input) => {
+			if (new URL(String(input)).pathname.endsWith("/cfd_tunnel")) return json({ success: true, result: [{ id: TUNNEL_ID, created_at: CREATED }], result_info: { total_pages: 1 } });
+			return json({ success: false, errors: [{ message: "Authentication error" }] }, 403);
+		}) as typeof fetch;
+		const res = await call();
+		expect(res.status).toBe(502);
+		expect(((await res.json()) as { errors: { message: string }[] }).errors[0].message).toMatch(/Account Settings: Read/);
+	});
+});

@@ -16,7 +16,7 @@ import {
 } from "./types";
 import { compareCloudflaredVersions } from "./cloudflared-version";
 import { mappingRowKey } from "./types";
-import { TunnelHistorySection } from "./TunnelHistory";
+import { TunnelHistorySection, type HistoriesState } from "./TunnelHistory";
 
 /** `cloudflared` opens four edge connections per process. Mirrors the worker's constant. */
 const EXPECTED_CONNECTIONS = 4;
@@ -222,11 +222,13 @@ interface TunnelDrawerProps {
 	latestCloudflared?: LatestCloudflared;
 	token: string;
 	accountId: string;
+	/** The tunnel list's one audit read for every tunnel; without it the drawer reads this tunnel alone. */
+	histories?: HistoriesState;
 	onClose: () => void;
 }
 
 /** Everything the API says about one tunnel: its connectors, their edge connections, and what it serves. */
-export function TunnelDrawer({ tunnel, rows, privateRoutes, latestCloudflared, token, accountId, onClose }: TunnelDrawerProps) {
+export function TunnelDrawer({ tunnel, rows, privateRoutes, latestCloudflared, token, accountId, histories, onClose }: TunnelDrawerProps) {
 	const panelRef = useRef<HTMLDivElement>(null);
 	useFocusTrap(panelRef, true, onClose);
 
@@ -268,7 +270,14 @@ export function TunnelDrawer({ tunnel, rows, privateRoutes, latestCloudflared, t
 						<Fact label="Created">{when(tunnel.createdAt)}</Fact>
 						<Fact label="Data centers">{tunnel.colos.length ? tunnel.colos.join(", ").toUpperCase() : "—"}</Fact>
 					</dl>
-					<TunnelHistorySection key={tunnel.id} tunnelId={tunnel.id} token={token} accountId={accountId} />
+					<TunnelHistorySection
+						key={tunnel.id}
+						tunnelId={tunnel.id}
+						token={token}
+						accountId={accountId}
+						history={histories?.status === "loaded" ? histories.histories[tunnel.id] : undefined}
+						pending={histories?.status === "loading"}
+					/>
 
 					{tunnel.health.length > 0 && (
 						<ul className="space-y-1.5">

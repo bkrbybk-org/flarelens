@@ -264,7 +264,12 @@ export function fetchTunnelMap<T>(token: string, accountId: string, opts?: { fre
 	return apiFetchCached<T>(`/api/access/tunnels?account_id=${encodeURIComponent(accountId)}`, token, opts?.fresh);
 }
 
-/** On-demand connector metrics read — not cached, so a plain (non-cached) fetch. */
+/** Every tunnel's creator and last change, for the tunnel list. Not cached. */
+export function fetchTunnelHistories<T>(token: string, accountId: string): Promise<T> {
+	return apiFetch<T>(`/api/tunnels/history?account_id=${encodeURIComponent(accountId)}`, token);
+}
+
+/** One tunnel's creator and last change, from the audit log. Not cached. */
 export function fetchTunnelHistory<T>(token: string, accountId: string, tunnelId: string): Promise<T> {
 	return apiFetch<T>(`/api/tunnels/${encodeURIComponent(tunnelId)}/history?account_id=${encodeURIComponent(accountId)}`, token);
 }

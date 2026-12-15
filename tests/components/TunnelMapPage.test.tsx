@@ -8,10 +8,10 @@ import type * as ApiClientModule from "../../web/src/api/client";
 // Faked at the api/client boundary so the hook and the real list rendering both run.
 vi.mock("../../web/src/api/client", async (importOriginal) => {
 	const actual = await importOriginal<typeof ApiClientModule>();
-	return { ...actual, fetchTunnelMap: vi.fn() };
+	return { ...actual, fetchTunnelMap: vi.fn(), fetchTunnelHistories: vi.fn() };
 });
 
-import { fetchTunnelMap } from "../../web/src/api/client";
+import { fetchTunnelHistories, fetchTunnelMap } from "../../web/src/api/client";
 
 const session: Session = { token: "tok", accountId: "acc1", accountName: "Acme", mode: "byot" };
 
@@ -55,5 +55,37 @@ describe("TunnelMapPage rows", () => {
 
 		const duplicateKeyErrors = consoleError.mock.calls.filter((args) => String(args[0]).includes("same key"));
 		expect(duplicateKeyErrors).toEqual([]);
+	});
+});
+
+describe("TunnelMapPage tunnel list", () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	it("shows who created each tunnel and who last changed it, from one read for the list", async () => {
+		const tunnel = { id: "t1", name: "edge-tunnel", status: "healthy", colos: [], connectors: [], health: [] };
+		vi.mocked(fetchTunnelMap).mockResolvedValue({ result: { ...RESULT, tunnels: [tunnel] }, cachedAt: null });
+		vi.mocked(fetchTunnelHistories).mockResolvedValue({
+			histories: {
+				t1: {
+					createdAt: "2026-11-15T08:40:40Z",
+					createdBy: { label: "alice@example.com", type: "user", context: "dash" },
+					lastChange: { time: new Date(Date.now() - 3 * 86400_000).toISOString(), actor: { label: "carol@example.com", type: "user", context: "dash" }, description: "Update Tunnel configuration" },
+					changes: 4,
+					changesTruncated: false,
+					searchedSince: "2026-11-15T08:39:40Z",
+				},
+			},
+		});
+		render(<TunnelMapPage session={session} onAuthError={vi.fn()} />);
+		expect(await screen.findByText("Created by alice@example.com · changed 3d ago by carol@example.com")).toBeInTheDocument();
+		expect(fetchTunnelHistories).toHaveBeenCalledTimes(1);
+		expect(fetchTunnelHistories).toHaveBeenCalledWith("tok", "acc1");
+	});
+
+	it("makes no audit read when the account has no tunnels", async () => {
+		vi.mocked(fetchTunnelMap).mockResolvedValue({ result: RESULT, cachedAt: null });
+		render(<TunnelMapPage session={session} onAuthError={vi.fn()} />);
+		await screen.findByRole("heading", { name: /Destination → application/ });
+		expect(fetchTunnelHistories).not.toHaveBeenCalled();
 	});
 });

@@ -6,7 +6,7 @@ import { TunnelMapError, fetchTunnelMap } from "../lib/access-tunnels";
 import type { TunnelMapResult } from "../lib/access-tunnels";
 import { tokenFingerprint } from "../lib/ai-sec";
 import { CACHE_TTL_SECONDS, cacheKey, withEdgeCache } from "../lib/edge-cache";
-import { fetchCloudflare, fetchCloudflareAll } from "../lib/cf-rest";
+import { fetchCloudflare, fetchCloudflareAll, restList } from "../lib/cf-rest";
 import type { CfApp, CfPolicy } from "../cf-types";
 import { edgeCacheWaitUntil, validHexId, withCacheHeaders } from "../http";
 import { policiesByApp } from "./access";
@@ -14,7 +14,7 @@ import type { App } from "../env";
 import { getLatestCloudflaredCached, versionBehindNote } from "../lib/cloudflared-version";
 import { fetchTunnelMetrics, isValidTunnelId, parseTunnelMetricsConfig } from "../lib/tunnel-metrics";
 import type { MetricsFetchError } from "../lib/tunnel-metrics";
-import { fetchTunnelHistory } from "../lib/tunnel-history";
+import { fetchTunnelHistories, fetchTunnelHistory } from "../lib/tunnel-history";
 
 /** Human-readable reason for each metrics-fetch failure kind — never the raw upstream body/headers. */
 function metricsErrorMessage(error: MetricsFetchError): string {
@@ -189,6 +189,35 @@ export function registerTunnelRoutes(app: App): void {
 			return c.json({ success: false, errors: [{ message: metricsErrorMessage(result.error) }] }, 502);
 		}
 		return c.json({ success: true, result: { metrics: result.metrics, fetchedAt: result.fetchedAt } }, 200);
+	});
+
+	// Every tunnel's creator and last change, for the Tunnel Map's tunnel list: two account-wide
+	// audit reads, not two or three per tunnel. Tunnels are listed here, never taken from the
+	// caller, so only this account's tunnels are reported.
+	app.get("/api/tunnels/history", async (c) => {
+		const auth = await resolveAuth(c.req.raw, c.env);
+		if (!auth.ok) {
+			return c.json({ success: false, errors: [{ message: auth.message }] }, auth.status);
+		}
+		const accountId = validHexId(c.req.query("account_id"));
+		if (!accountId) {
+			return c.json({ success: false, errors: [{ message: "Invalid account_id" }] }, 400);
+		}
+		const scope = assertAllowedScope(auth.auth, c.env, { accountId });
+		if (scope) {
+			return c.json({ success: false, errors: [{ message: scope.message }] }, scope.status);
+		}
+		const token = auth.auth.token;
+		const list = await restList<{ id: string; created_at?: string }>(`/accounts/${accountId}/cfd_tunnel?is_deleted=false`, token);
+		if (list.error) {
+			const status = list.status === 401 || list.status === 403 ? list.status : 502;
+			return c.json({ success: false, errors: [{ message: list.error }] }, status);
+		}
+		try {
+			return c.json({ success: true, result: { histories: await fetchTunnelHistories(accountId, token, list.result) } });
+		} catch (err) {
+			return c.json({ success: false, errors: [{ message: err instanceof Error ? err.message : "Failed to read the audit log" }] }, 502);
+		}
 	});
 
 	// Who created the tunnel and who last changed it, from the audit log. Read when the drawer

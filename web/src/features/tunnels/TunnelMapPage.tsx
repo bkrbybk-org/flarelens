@@ -11,6 +11,7 @@ import type { Session } from "../../hooks/useSession";
 import { useTunnelMap } from "./useTunnelMap";
 import { TunnelSankey } from "./TunnelSankey";
 import { TunnelDrawer } from "./TunnelDrawer";
+import { TunnelHistoryLine, useTunnelHistories } from "./TunnelHistory";
 import { appTypeLabel, chainText, mappingRowKey, originKindLabel, statusTone, type MappingRow, type OriginKind } from "./types";
 import { compareCloudflaredVersions } from "./cloudflared-version";
 
@@ -95,6 +96,11 @@ export function TunnelMapPage({ session, onAuthError }: { session: Session; onAu
 		freshOnNextLoadRef.current = false;
 		load(session.token, session.accountId, fresh);
 	}, [session.token, session.accountId, reloadKey, load]);
+
+	// Who created each tunnel and who last changed it: one audit read for the whole list, once the
+	// map has tunnels, again after a Sync or an account switch.
+	const historyKey = result?.tunnels.length ? `${session.accountId}|${reloadKey}|${result.tunnels.map((t) => t.id).join(",")}` : null;
+	const histories = useTunnelHistories(session.token, session.accountId, historyKey);
 
 	const rows = useMemo(() => {
 		const q = search.trim().toLowerCase();
@@ -317,11 +323,14 @@ export function TunnelMapPage({ session, onAuthError }: { session: Session; onAu
 												</span>
 											)}
 										</span>
+										{histories.status === "loaded" && histories.histories[tunnel.id] && <TunnelHistoryLine history={histories.histories[tunnel.id]} />}
 									</button>
 								</li>
 							))}
 						</ul>
 					)}
+					{historyKey && histories.status === "loading" && <p className={`mt-2 text-xs ${MUTED}`}>Reading the audit log for who created and changed each tunnel…</p>}
+					{historyKey && histories.status === "error" && <p className={`mt-2 text-xs ${MUTED}`}>Who created and changed each tunnel is unknown: {histories.message}.</p>}
 				</section>
 
 				<section className={CARD}>
@@ -352,6 +361,7 @@ export function TunnelMapPage({ session, onAuthError }: { session: Session; onAu
 					latestCloudflared={result?.latestCloudflared}
 					token={session.token}
 					accountId={session.accountId}
+					histories={historyKey ? histories : undefined}
 					onClose={() => setOpenTunnelId(null)}
 				/>
 			)}

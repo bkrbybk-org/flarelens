@@ -32,6 +32,9 @@ const CREATE_AFTER_MS = 5_000;
 const FIRST_ACTIVITY_MS = 15 * 60_000;
 /** One page of changes: enough to count a tunnel's edits and find the latest. */
 const CHANGE_LIMIT = 1000;
+/** Account-wide reads: page size, and how many pages before the rest is left unread. */
+const BULK_LIMIT = 1000;
+const BULK_PAGES = 5;
 
 export interface TunnelActor {
 	/** Email, else token name, else the actor type. */
@@ -165,16 +168,98 @@ export async function fetchTunnelHistory(accountId: string, token: string, tunne
 			limit: String(CHANGE_LIMIT),
 		}),
 	]);
-	const done = changes.events.filter((e) => e.action?.result === "success");
+	return { createdAt, ...creator, ...summarizeChanges(changes.events, changes.more), searchedSince };
+}
+
+/** Pure: the latest successful change and how many there were, from updates newest first. */
+function summarizeChanges(updates: RawEvent[], more: boolean): Pick<TunnelHistory, "lastChange" | "changes" | "changesTruncated"> {
+	const done = updates.filter((e) => e.action?.result === "success");
 	const latest = done[0];
 	return {
-		createdAt,
-		...creator,
-		lastChange: latest
-			? { time: latest.action?.time ?? "", actor: actorOf(latest), description: latest.action?.description || "Update" }
-			: null,
+		lastChange: latest ? { time: latest.action?.time ?? "", actor: actorOf(latest), description: latest.action?.description || "Update" } : null,
 		changes: done.length,
-		changesTruncated: changes.more,
-		searchedSince,
+		changesTruncated: more,
 	};
+}
+
+/** Pages of one account-wide audit query; more than {@link BULK_PAGES} pages is reported, not read. */
+async function readAuditAll(accountId: string, token: string, params: Record<string, string>): Promise<{ events: RawEvent[]; more: boolean }> {
+	const events: RawEvent[] = [];
+	let cursor = "";
+	for (let page = 0; page < BULK_PAGES; page++) {
+		const response = await upstreamFetch(`${CF_API_BASE}/accounts/${accountId}/logs/audit?${new URLSearchParams(cursor ? { ...params, cursor } : params)}`, { headers: authHeaders(token) });
+		let body: { success?: boolean; result?: RawEvent[]; result_info?: { cursor?: string }; errors?: { message?: string }[] };
+		try {
+			body = await response.json();
+		} catch {
+			throw new Error(`Cloudflare returned a non-JSON audit log response (HTTP ${response.status})`);
+		}
+		if (!response.ok || body.success === false) {
+			if (response.status === 401 || response.status === 403) throw new Error("The API token cannot read the audit log (Account Settings: Read)");
+			throw new Error(body.errors?.[0]?.message || `HTTP ${response.status}`);
+		}
+		events.push(...(body.result ?? []));
+		cursor = body.result_info?.cursor ?? "";
+		if (!cursor) return { events, more: false };
+	}
+	return { events, more: true };
+}
+
+/**
+ * Every tunnel's history from two account-wide audit reads — tunnel creates and tunnel updates,
+ * newest first — instead of two or three reads per tunnel. Grouped here by the tunnel id the
+ * update (and the install-token fetch) carries; the create has none and is matched by time as in
+ * {@link pickCreator}. Live, a year of an account's tunnel creates and updates was under 200
+ * events, one page each.
+ */
+export async function fetchTunnelHistories(
+	accountId: string,
+	token: string,
+	tunnels: { id: string; created_at?: string | null }[],
+	now = Date.now(),
+): Promise<Record<string, TunnelHistory>> {
+	const reach = now - REACH_MS;
+	const createdMs = tunnels.map((t) => (t.created_at ? Date.parse(t.created_at) : NaN)).filter(Number.isFinite);
+	// Back to the oldest tunnel's creation, or the log's reach: whichever is later.
+	const since = Math.max(reach, createdMs.length ? Math.min(...createdMs) - CREATE_BEFORE_MS : reach);
+	const window = { since: iso(since), before: iso(now), resource_product: "cfd_tunnel", direction: "desc", limit: String(BULK_LIMIT) };
+	const [creates, updates] = tunnels.length
+		? await Promise.all([readAuditAll(accountId, token, { ...window, action_type: "create" }), readAuditAll(accountId, token, { ...window, action_type: "update" })])
+		: [{ events: [], more: false }, { events: [], more: false }];
+	// Newest first, so a truncated read lost the oldest: anything before this is unknown.
+	const createsFrom = creates.more ? Date.parse(creates.events.at(-1)?.action?.time ?? "") : since;
+	const updatesFrom = updates.more ? Date.parse(updates.events.at(-1)?.action?.time ?? "") : since;
+
+	const out: Record<string, TunnelHistory> = {};
+	for (const tunnel of tunnels) {
+		const createdAt = tunnel.created_at || null;
+		const created = createdAt ? Date.parse(createdAt) : NaN;
+		const searchedSince = iso(Number.isFinite(created) ? Math.max(created - CREATE_BEFORE_MS, reach) : reach);
+
+		let creator: { createdBy: TunnelActor | null; createdByNote?: string; firstActivity?: TunnelChange };
+		if (!createdAt || !Number.isFinite(created)) creator = { createdBy: null, createdByNote: "Cloudflare does not report when this tunnel was created." };
+		else if (created - CREATE_BEFORE_MS < reach) creator = { createdBy: null, createdByNote: "Created before the audit log's 18-month reach." };
+		else if (created - CREATE_BEFORE_MS < createsFrom) creator = { createdBy: null, createdByNote: "The audit log holds too many tunnel events to search back to its creation here; open the tunnel to look it up." };
+		else {
+			creator = pickCreator(creates.events, tunnel.id, createdAt);
+			if (!creator.createdBy) {
+				// As fetchTunnelHistory's lead: the first thing anyone did to it soon after creation.
+				const first = [...creates.events, ...updates.events]
+					.filter((e) => {
+						const time = Date.parse(e.action?.time ?? "");
+						return e.resource?.id === tunnel.id && e.action?.result === "success" && e.actor?.type !== "system" && time >= created - CREATE_BEFORE_MS && time <= created + FIRST_ACTIVITY_MS;
+					})
+					.sort((a, b) => Date.parse(a.action?.time ?? "") - Date.parse(b.action?.time ?? ""))[0];
+				if (first) creator.firstActivity = { time: first.action?.time ?? "", actor: actorOf(first), description: first.action?.description || first.action?.type || "" };
+			}
+		}
+		const own = updates.events.filter((e) => e.resource?.id === tunnel.id);
+		out[tunnel.id] = {
+			createdAt,
+			...creator,
+			...summarizeChanges(own, updates.more && Date.parse(searchedSince) < updatesFrom),
+			searchedSince,
+		};
+	}
+	return out;
 }

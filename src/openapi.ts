@@ -703,6 +703,22 @@ export function buildOpenApiDocument({ version, serverUrl }: OpenApiOptions): Re
 					},
 				},
 			},
+			"/api/tunnels/history": {
+				get: {
+					tags: ["Tunnels"],
+					summary: "Who created each tunnel and who last changed it",
+					description:
+						"The per-tunnel history below for every tunnel on the account, from two account-wide audit log reads (tunnel creates and tunnel updates, up to 5 pages of 1,000 each) rather than reads per tunnel. Tunnels are listed server-side, so only the account's own are reported. Returns `{ histories: { [tunnelId]: history } }`. A creator past what was read is reported in `createdByNote`.",
+					parameters: [accountIdQuery],
+					responses: {
+						200: okJson(successEnvelope({ type: "object" })),
+						400: response400,
+						401: response401,
+						403: response403,
+						502: response502,
+					},
+				},
+			},
 			"/api/tunnels/{tunnelId}/history": {
 				get: {
 					tags: ["Tunnels"],
