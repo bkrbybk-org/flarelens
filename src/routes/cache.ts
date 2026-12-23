@@ -53,7 +53,7 @@ export function registerCacheRoutes(app: App): void {
 		}
 
 		const bundle = await assembleAnalytics(rulesStep.rules, creds, rangeHours);
-		const { insights, health } = computeInsights(bundle.rules, bundle.analyticsSource, bundle.unattributed);
+		const { insights, health } = computeInsights(bundle.rules, bundle.analyticsSource, bundle.unattributed, bundle.comparison?.current);
 
 		return c.json({
 			success: true,

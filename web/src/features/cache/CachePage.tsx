@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSectionRefresh } from "../../hooks/useSectionRefresh";
 import { EmptyState } from "../../components/EmptyState";
+import { Delta, RateDelta } from "../../components/Delta";
 import { StatCard, StatGrid } from "../../components/StatCard";
 import { PageShell } from "../../components/PageShell";
 import { ALERT_ERROR, ALERT_WARN, CARD, SECTION_TITLE } from "../../lib/ui";
@@ -8,6 +9,7 @@ import type { Session } from "../../hooks/useSession";
 import type { TimeRange } from "../../hooks/useTimeRange";
 import { AlertIcon, AppsIcon, GlobeIcon, KeyIcon, RefreshIcon } from "../../components/Icons";
 import { publishCacheSnapshot } from "../../lib/sectionSnapshot";
+import { change, ComparisonCard, previousLabel, totalOf } from "./ComparisonCard";
 import { CountsLine, RatioBar, RuleCard } from "./RuleCard";
 import { TrendChart } from "./TrendChart";
 import { UrlTester, type TestResults } from "./UrlTester";
@@ -90,11 +92,18 @@ export function CachePage({ session, zoneId, timeRange, onAuthError }: CachePage
 		};
 		for (const r of data.rules) add(r.analytics);
 		if (data.unattributed) add(data.unattributed.analytics);
+		// The whole zone where it could be read; else what the busiest paths add up to.
+		const { current, previous } = data.comparison ?? { current: null, previous: null };
+		const requests = current ? totalOf(current) : total;
+		const before = previous ? totalOf(previous) : null;
 		return {
+			comparison: data.comparison,
+			before,
+			previousRatio: previous && before ? previous.hitRatio / 100 : null,
 			rules: data.rules.length,
 			active,
-			hitRatio: total ? Math.round((hits / total) * 1000) / 10 : 0,
-			analyzed: total,
+			hitRatio: current ? current.hitRatio : total ? Math.round((hits / total) * 1000) / 10 : 0,
+			requests,
 		};
 	}, [data]);
 
@@ -110,12 +119,13 @@ export function CachePage({ session, zoneId, timeRange, onAuthError }: CachePage
 		);
 	}
 
-	const statCards = stats
+	const versus = data ? `vs ${previousLabel(data.rangeHours)}` : "";
+	const statCards: { label: string; value: string; icon: typeof AppsIcon; cls: string; hint?: ReactNode }[] = stats
 		? [
 			{ label: "Cache rules", value: String(stats.rules), icon: AppsIcon, cls: "bg-cf/15 text-cf" },
 			{ label: "Active rules", value: String(stats.active), icon: KeyIcon, cls: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" },
-			{ label: "Overall hit ratio", value: `${stats.hitRatio.toFixed(1)}%`, icon: GlobeIcon, cls: "bg-sky-500/15 text-sky-600 dark:text-sky-400" },
-			{ label: "Analyzed requests", value: stats.analyzed.toLocaleString(), icon: RefreshIcon, cls: "bg-violet-500/15 text-violet-600 dark:text-violet-400" },
+			{ label: "Overall hit ratio", value: `${stats.hitRatio.toFixed(1)}%`, icon: GlobeIcon, cls: "bg-sky-500/15 text-sky-600 dark:text-sky-400", hint: stats.comparison && <><RateDelta current={stats.requests ? stats.hitRatio / 100 : null} previous={stats.previousRatio} upIs="good" /> {versus}</> },
+			{ label: "Requests", value: stats.requests.toLocaleString(), icon: RefreshIcon, cls: "bg-violet-500/15 text-violet-600 dark:text-violet-400", hint: stats.comparison && <><Delta value={change(stats.requests, stats.before)} /> {versus}</> },
 		]
 		: [];
 
@@ -150,15 +160,15 @@ export function CachePage({ session, zoneId, timeRange, onAuthError }: CachePage
 							<span>
 								{data.analyticsSource === "mock"
 									? `Showing simulated data — real analytics unavailable: ${data.analyticsReason}.`
-									: `No traffic data: ${data.analyticsReason}.`}
+									: `No per-rule traffic: ${data.analyticsReason}.`}
 							</span>
 						</div>
 					)}
 
 					{/* Stats + health */}
 					<StatGrid cols={5}>
-						{statCards.map(({ label, value, icon, cls }) => (
-							<StatCard key={label} label={label} value={value} icon={icon} iconClass={cls} />
+						{statCards.map(({ label, value, icon, cls, hint }) => (
+							<StatCard key={label} label={label} value={value} icon={icon} iconClass={cls} hint={hint} />
 						))}
 						{data.health && (
 							<StatCard
@@ -173,9 +183,11 @@ export function CachePage({ session, zoneId, timeRange, onAuthError }: CachePage
 
 					{data.zoneTotals && (
 						<p className="text-xs text-zinc-500 dark:text-zinc-400">
-							Sampled analytics cover {data.zoneTotals.coveragePct.toFixed(1)}% of {data.zoneTotals.requests.toLocaleString()} zone requests in this window.
+							The rules, URL and unattributed figures below cover {data.zoneTotals.coveragePct.toFixed(1)}% of these requests: they come from the busiest 2,000 paths.
 						</p>
 					)}
+
+					{data.comparison && <ComparisonCard comparison={data.comparison} rangeHours={data.rangeHours} />}
 
 					{data.versioning.enabled && (
 						<div className={CARD}>

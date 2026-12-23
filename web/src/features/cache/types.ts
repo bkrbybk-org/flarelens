@@ -51,9 +51,18 @@ export interface TrendBucket {
 
 export interface ZoneTotals {
 	requests: number;
-	cached: number;
 	sampledRequests: number;
 	coveragePct: number;
+}
+
+/** The whole zone by cache status, for the window and the equally long one just before it. */
+export interface CacheComparison {
+	current: RuleAnalytics;
+	/** Null when Cloudflare would not answer for it, which is not the same as no traffic. */
+	previous: RuleAnalytics | null;
+	previousReason?: string;
+	window: { since: string; until: string };
+	previousWindow: { since: string; until: string };
 }
 
 export interface Insight {
@@ -80,5 +89,6 @@ export interface CacheAnalysis {
 	unattributed: UnattributedBlock | null;
 	timeseries: TrendBucket[] | null;
 	zoneTotals: ZoneTotals | null;
+	comparison: CacheComparison | null;
 	hosts: string[];
 }

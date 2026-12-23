@@ -253,17 +253,19 @@ async function queryGraphql(
 	}
 }
 
-function rangeVariables(creds: CacheCredentials, rangeHours: number): Record<string, string> {
-	const now = new Date();
-	const since = new Date(now.getTime() - rangeHours * 60 * 60 * 1000);
-	return { zoneTag: creds.zoneId, since: since.toISOString(), until: now.toISOString() };
+/** One load's window, fixed once so every query in it, and the one before it, meet exactly. */
+export type CacheWindow = { since: string; until: string };
+
+function windowOf(rangeHours: number, endMs: number): CacheWindow {
+	return { since: new Date(endMs - rangeHours * 3_600_000).toISOString(), until: new Date(endMs).toISOString() };
 }
 
-function estimatedRequests(g: GqlGroup): number {
-	const count = Number(g.count) || 0;
-	const interval = Number(g.avg?.sampleInterval) || 1;
-	return Math.round(count * interval);
-}
+/**
+ * Requests a group stands for. `count` on a `*Groups` dataset is already scaled up from the
+ * sample. This used to multiply it by `sampleInterval` as well: measured on a live zone over 30
+ * days that gave 4.1M requests where Cloudflare's own daily rollup has 357K and `count` 352K.
+ */
+const requestsOf = (g: GqlGroup): number => Number(g.count) || 0;
 
 export type PathGroup = { host: string; path: string; status: string; requests: number };
 
@@ -271,7 +273,7 @@ export const ALLOWED_RANGES = [24, 168, 720];
 
 async function fetchPathGroups(
 	creds: CacheCredentials,
-	rangeHours: number,
+	window: CacheWindow,
 ): Promise<{ ok: true; groups: PathGroup[] } | GqlErr> {
 	const query = `query CachePaths($zoneTag: string!, $since: Time!, $until: Time!) {
     viewer {
@@ -282,13 +284,12 @@ async function fetchPathGroups(
           filter: { datetime_geq: $since, datetime_leq: $until }
         ) {
           count
-          avg { sampleInterval }
           dimensions { cacheStatus clientRequestPath clientRequestHTTPHost }
         }
       }
     }
   }`;
-	const res = await queryGraphql(creds, "httpRequestsAdaptiveGroups", query, rangeVariables(creds, rangeHours));
+	const res = await queryGraphql(creds, "httpRequestsAdaptiveGroups", query, { zoneTag: creds.zoneId, ...window });
 	if (!res.ok) return res;
 	return {
 		ok: true,
@@ -296,7 +297,7 @@ async function fetchPathGroups(
 			host: String(g.dimensions?.clientRequestHTTPHost ?? ""),
 			path: String(g.dimensions?.clientRequestPath ?? "/"),
 			status: canonStatus(String(g.dimensions?.cacheStatus ?? "other")),
-			requests: estimatedRequests(g),
+			requests: requestsOf(g),
 		})),
 	};
 }
@@ -331,13 +332,14 @@ function overlayGroups(groups: GqlGroup[], buckets: Map<number, TrendBucket>, pl
 		if (!raw) continue;
 		const bucket = buckets.get(bucketStart(Date.parse(raw), plan));
 		if (!bucket) continue;
-		addStatus(bucket.statuses, canonStatus(String(g.dimensions?.cacheStatus ?? "other")), estimatedRequests(g));
+		addStatus(bucket.statuses, canonStatus(String(g.dimensions?.cacheStatus ?? "other")), requestsOf(g));
 	}
 }
 
 async function fetchTimeseries(
 	creds: CacheCredentials,
 	rangeHours: number,
+	window: CacheWindow,
 ): Promise<{ ok: true; buckets: TrendBucket[] } | GqlErr> {
 	const plan = bucketPlan(rangeHours);
 	const query = `query CacheTrend($zoneTag: string!, $since: Time!, $until: Time!) {
@@ -349,16 +351,14 @@ async function fetchTimeseries(
           filter: { datetime_geq: $since, datetime_leq: $until }
         ) {
           count
-          avg { sampleInterval }
           dimensions { cacheStatus ${plan.dimension} }
         }
       }
     }
   }`;
-	const res = await queryGraphql(creds, "httpRequestsAdaptiveGroups", query, rangeVariables(creds, rangeHours));
+	const res = await queryGraphql(creds, "httpRequestsAdaptiveGroups", query, { zoneTag: creds.zoneId, ...window });
 	if (!res.ok) return res;
-	const nowMs = Date.now();
-	const buckets = zeroFilledBuckets(nowMs - rangeHours * 60 * 60 * 1000, nowMs, plan);
+	const buckets = zeroFilledBuckets(Date.parse(window.since), Date.parse(window.until), plan);
 	overlayGroups(res.groups, buckets, plan);
 	return { ok: true, buckets: [...buckets.values()] };
 }
@@ -379,39 +379,63 @@ function mockTimeseries(zoneId: string, rangeHours: number): TrendBucket[] {
 	return out;
 }
 
-/* ------------------------- exact zone totals ------------------------ */
+/* ---------------------- this window and the last -------------------- */
 
-export type ZoneTotals = { requests: number; cached: number; sampledRequests: number; coveragePct: number };
+/** What the path-level rows cover of the zone's requests: they stop at the busiest 2,000. */
+export type ZoneTotals = { requests: number; sampledRequests: number; coveragePct: number };
 
-async function fetchZoneTotals(creds: CacheCredentials, rangeHours: number): Promise<{ requests: number; cached: number } | null> {
-	const daily = rangeHours > 168;
-	const dataset = daily ? "httpRequests1dGroups" : "httpRequests1hGroups";
-	const now = new Date();
-	const since = new Date(now.getTime() - rangeHours * 60 * 60 * 1000);
-	const query = daily
-		? `query ZoneTotals($zoneTag: string!, $since: Date!, $until: Date!) {
-        viewer { zones(filter: { zoneTag: $zoneTag }) {
-          httpRequests1dGroups(limit: 1, filter: { date_geq: $since, date_leq: $until }) {
-            sum { requests cachedRequests }
-          }
-        } }
-      }`
-		: `query ZoneTotals($zoneTag: string!, $since: Time!, $until: Time!) {
-        viewer { zones(filter: { zoneTag: $zoneTag }) {
-          httpRequests1hGroups(limit: 1, filter: { datetime_geq: $since, datetime_leq: $until }) {
-            sum { requests cachedRequests }
-          }
-        } }
-      }`;
-	const variables = daily
-		? { zoneTag: creds.zoneId, since: since.toISOString().slice(0, 10), until: now.toISOString().slice(0, 10) }
-		: { zoneTag: creds.zoneId, since: since.toISOString(), until: now.toISOString() };
-	const res = await queryGraphql(creds, dataset, query, variables);
-	if (!res.ok || res.groups.length === 0) return null;
-	const sum = (res.groups[0] as { sum?: { requests?: number; cachedRequests?: number } }).sum;
-	const requests = Number(sum?.requests) || 0;
-	if (requests <= 0) return null;
-	return { requests, cached: Number(sum?.cachedRequests) || 0 };
+/**
+ * The whole zone by cache status, for the window and the equally long one just before it.
+ *
+ * Grouped by status alone, so it is a handful of rows and never meets a row cap. The per-rule
+ * figures cannot be compared this way: they come from the busiest 2,000 paths, whose share of the
+ * traffic differs from one window to the next.
+ */
+export type CacheComparison = {
+	current: RuleAnalytics;
+	/** Null when Cloudflare would not answer for it, which is not the same as no traffic. */
+	previous: RuleAnalytics | null;
+	previousReason?: string;
+	window: CacheWindow;
+	previousWindow: CacheWindow;
+};
+
+async function fetchStatusTotals(creds: CacheCredentials, window: CacheWindow): Promise<{ ok: true; totals: RuleAnalytics } | GqlErr> {
+	// Up to but not including the end, so a request on the boundary is in one window only.
+	const query = `query CacheStatusTotals($zoneTag: string!, $since: Time!, $until: Time!) {
+    viewer {
+      zones(filter: { zoneTag: $zoneTag }) {
+        httpRequestsAdaptiveGroups(
+          limit: 100
+          orderBy: [count_DESC]
+          filter: { datetime_geq: $since, datetime_lt: $until }
+        ) {
+          count
+          dimensions { cacheStatus }
+        }
+      }
+    }
+  }`;
+	const res = await queryGraphql(creds, "httpRequestsAdaptiveGroups", query, { zoneTag: creds.zoneId, ...window });
+	if (!res.ok) return res;
+	const statuses: StatusCounts = {};
+	for (const g of res.groups) addStatus(statuses, canonStatus(String(g.dimensions?.cacheStatus ?? "other")), requestsOf(g));
+	return { ok: true, totals: summarize(statuses) };
+}
+
+/** Null when this window itself could not be read: there is then nothing to compare. */
+export async function fetchComparison(creds: CacheCredentials, rangeHours: number, endMs: number): Promise<CacheComparison | null> {
+	const window = windowOf(rangeHours, endMs);
+	const previousWindow = windowOf(rangeHours, endMs - rangeHours * 3_600_000);
+	const [current, previous] = await Promise.all([fetchStatusTotals(creds, window), fetchStatusTotals(creds, previousWindow)]);
+	if (!current.ok) return null;
+	return {
+		current: current.totals,
+		previous: previous.ok ? previous.totals : null,
+		...(previous.ok ? {} : { previousReason: previous.reason }),
+		window,
+		previousWindow,
+	};
 }
 
 /* ------------------------------------------------------------------ */
@@ -460,7 +484,7 @@ function catchAllInsights(rules: CacheRule[]): Insight[] {
 	return [];
 }
 
-function ruleTotal(r: CacheRule): number {
+function ruleTotal(r: Pick<CacheRule, "analytics">): number {
 	return r.analytics.hits + r.analytics.misses + r.analytics.bypass;
 }
 
@@ -516,6 +540,10 @@ const GRADE_THRESHOLDS: Array<[minRatio: number, grade: string]> = [
 	[40, "D"],
 ];
 
+function gradeOf(ratio: number): NonNullable<Health> {
+	return { ratio, grade: GRADE_THRESHOLDS.find(([min]) => ratio >= min)?.[1] ?? "F" };
+}
+
 function computeHealth(rules: CacheRule[], unattributed: UnattributedBlock | null): Health {
 	let hits = 0;
 	let grandTotal = 0;
@@ -528,9 +556,7 @@ function computeHealth(rules: CacheRule[], unattributed: UnattributedBlock | nul
 		grandTotal += unattributed.analytics.hits + unattributed.analytics.misses + unattributed.analytics.bypass;
 	}
 	if (grandTotal === 0) return null;
-	const ratio = Math.round((hits / grandTotal) * 1000) / 10;
-	const grade = GRADE_THRESHOLDS.find(([min]) => ratio >= min)?.[1] ?? "F";
-	return { ratio, grade };
+	return gradeOf(Math.round((hits / grandTotal) * 1000) / 10);
 }
 
 /**
@@ -541,6 +567,8 @@ export function computeInsights(
 	rules: CacheRule[],
 	analyticsSource: string,
 	unattributed: UnattributedBlock | null,
+	/** The whole zone, when it could be read: grades every request rather than the busiest paths. */
+	zone?: RuleAnalytics | null,
 ): { insights: Insight[]; health: Health } {
 	const structural = [
 		...duplicateExpressionInsights(rules),
@@ -560,7 +588,7 @@ export function computeInsights(
 			...perRuleInsights(rules, grandTotal),
 			...unattributedInsights(unattributed, grandTotal),
 		],
-		health: computeHealth(rules, unattributed),
+		health: zone && zone.hits + zone.misses + zone.bypass > 0 ? gradeOf(zone.hitRatio) : computeHealth(rules, unattributed),
 	};
 }
 
@@ -829,6 +857,7 @@ export type AnalyticsBundle = {
 	unattributed: UnattributedBlock | null;
 	timeseries: TrendBucket[] | null;
 	zoneTotals: ZoneTotals | null;
+	comparison: CacheComparison | null;
 	hosts: string[];
 };
 
@@ -847,16 +876,20 @@ export async function assembleAnalytics(
 	creds: CacheCredentials,
 	rangeHours: number,
 ): Promise<AnalyticsBundle> {
+	const endMs = Date.now();
+	const window = windowOf(rangeHours, endMs);
 	if (ruleShells.length === 0) {
-		return { analyticsSource: "zero-traffic", analyticsReason: "no cache rules configured", rules: [], unattributed: null, timeseries: null, zoneTotals: null, hosts: [] };
+		// Nothing to attribute, but the zone still has a hit ratio.
+		const comparison = await fetchComparison(creds, rangeHours, endMs);
+		return { analyticsSource: "zero-traffic", analyticsReason: "no cache rules configured", rules: [], unattributed: null, timeseries: null, zoneTotals: null, comparison, hosts: [] };
 	}
 
 	const { unattributable } = compileRulePredicates(ruleShells);
 
-	const [pathRes, trendRes, totals] = await Promise.all([
-		fetchPathGroups(creds, rangeHours),
-		fetchTimeseries(creds, rangeHours),
-		fetchZoneTotals(creds, rangeHours),
+	const [pathRes, trendRes, comparison] = await Promise.all([
+		fetchPathGroups(creds, window),
+		fetchTimeseries(creds, rangeHours, window),
+		fetchComparison(creds, rangeHours, endMs),
 	]);
 
 	if (!pathRes.ok) {
@@ -868,6 +901,8 @@ export async function assembleAnalytics(
 			unattributed: null,
 			timeseries: mockTimeseries(creds.zoneId, rangeHours),
 			zoneTotals: null,
+			// Never real figures beside simulated ones.
+			comparison: null,
 			hosts: [],
 		};
 	}
@@ -875,14 +910,14 @@ export async function assembleAnalytics(
 	if (pathRes.groups.length === 0) {
 		// A successful empty answer is REAL zero traffic — never mock it.
 		const plan = bucketPlan(rangeHours);
-		const nowMs = Date.now();
 		return {
 			analyticsSource: "zero-traffic",
-			analyticsReason: "no traffic recorded in the selected window",
+			analyticsReason: comparison && ruleTotal({ analytics: comparison.current }) > 0 ? "Cloudflare broke none of this window's requests down by path" : "no traffic recorded in the selected window",
 			rules: noteUnattributable(ruleShells, unattributable),
 			unattributed: null,
-			timeseries: [...zeroFilledBuckets(nowMs - rangeHours * 60 * 60 * 1000, nowMs, plan).values()],
+			timeseries: [...zeroFilledBuckets(Date.parse(window.since), endMs, plan).values()],
 			zoneTotals: null,
+			comparison,
 			hosts: [],
 		};
 	}
@@ -903,13 +938,9 @@ export async function assembleAnalytics(
 	const sampledRequests =
 		rules.reduce((sum, r) => sum + ruleTotalOf(r), 0) +
 		(unattributed ? unattributed.analytics.hits + unattributed.analytics.misses + unattributed.analytics.bypass : 0);
-	const zoneTotals: ZoneTotals | null = totals
-		? {
-			requests: totals.requests,
-			cached: totals.cached,
-			sampledRequests,
-			coveragePct: Math.min(100, Math.round((sampledRequests / totals.requests) * 1000) / 10),
-		}
+	const requests = comparison ? ruleTotal({ analytics: comparison.current }) : 0;
+	const zoneTotals: ZoneTotals | null = requests
+		? { requests, sampledRequests, coveragePct: Math.min(100, Math.round((sampledRequests / requests) * 1000) / 10) }
 		: null;
 
 	return {
@@ -918,6 +949,7 @@ export async function assembleAnalytics(
 		unattributed,
 		timeseries: trendRes.ok ? trendRes.buckets : null,
 		zoneTotals,
+		comparison,
 		hosts,
 	};
 }

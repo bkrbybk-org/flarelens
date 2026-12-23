@@ -332,7 +332,7 @@ function cacheAnalysis(overrides: Partial<CacheAnalysis>): CacheAnalysis {
 	return {
 		zoneName: "example.com", zoneId: "zone-1", rangeHours: 24, insights: [], health: null,
 		versioning: { enabled: false, environments: [], versionZones: [] }, analyticsSource: "path-graphql",
-		rules: [], unattributed: null, timeseries: null, zoneTotals: null, hosts: [],
+		rules: [], unattributed: null, timeseries: null, zoneTotals: null, comparison: null, hosts: [],
 		...overrides,
 	};
 }

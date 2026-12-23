@@ -34,7 +34,6 @@ export type CfRuleset = {
 
 export type GqlGroup = {
   count?: number;
-  avg?: { sampleInterval?: number };
   dimensions?: Record<string, string | undefined>;
 };
 

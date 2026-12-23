@@ -513,7 +513,7 @@ export function buildOpenApiDocument({ version, serverUrl }: OpenApiOptions): Re
 				post: {
 					tags: ["Cache"],
 					summary: "Cache rules analysis for a zone",
-					description: "Rule inventory, versioning info, and computed insights/health for a zone's cache rules over a chosen lookback (`rangeHours`, restricted to the allowed set; defaults to 24).",
+					description: "Rule inventory, versioning info, and computed insights/health for a zone's cache rules over a chosen lookback (`rangeHours`, restricted to the allowed set; defaults to 24). `comparison` has the whole zone's requests by cache status for that window and the equally long one before it; its `previous` is null, with `previousReason`, when Cloudflare would not answer for the earlier window.",
 					requestBody: jsonBody({
 						type: "object",
 						required: ["zoneId"],
@@ -533,6 +533,7 @@ export function buildOpenApiDocument({ version, serverUrl }: OpenApiOptions): Re
 									insights: genericObject,
 									health: genericObject,
 									versioning: genericObject,
+									comparison: genericObject,
 								},
 								additionalProperties: true,
 							}),

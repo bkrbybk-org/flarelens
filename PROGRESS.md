@@ -4,7 +4,7 @@ Status snapshot, last reviewed **2026-11-04** against a read of the tree, the ga
 probe of the deployed Worker (running version and response headers). See [README.md](README.md) for how to run the app; this file tracks where the
 work stands.
 
-**TL;DR** — Twenty-three sections, 34 API routes (32 under `/api/*`, plus `/health` and `/docs`), 1,505 tests green across 107 files, all type-checked, `tsc -b` clean, 0 lint errors and 0 warnings, `npm audit` clean.
+**TL;DR** — Twenty-three sections, 34 API routes (32 under `/api/*`, plus `/health` and `/docs`), 1,516 tests green across 109 files, all type-checked, `tsc -b` clean, 0 lint errors and 0 warnings, `npm audit` clean.
 **Deployed and live** at `flarelens.example.com`, behind Cloudflare Access, running in server
 mode: the Worker holds a read-only `CF_API_TOKEN` and Access authenticates operators, so the UI
 no longer asks for a token. Every section has been exercised against real account data through an
@@ -266,7 +266,7 @@ DOM; and a `component` project, `environment: "jsdom"` + `@testing-library/react
 rendered components — `tests/components/setup.ts` wires jest-dom matchers and RTL's auto-cleanup
 into that project only, so the node project's Workers-shaped globals stay untouched).
 
-107 test files, 1,505 tests, plus 25 browser smoke checks (`npm run test:smoke`). [README.md](README.md#tests) keeps the per-file table by layer (unit,
+109 test files, 1,516 tests, plus 25 browser smoke checks (`npm run test:smoke`). [README.md](README.md#tests) keeps the per-file table by layer (unit,
 component, integration, system, compatibility, security, regression, opt-in E2E) and is the one
 place that list is maintained — this file used to carry a second copy that had fallen a dozen
 files behind.
@@ -406,6 +406,18 @@ files behind.
 
 ### Recently resolved
 
+- **Cache Rules: this window against the last, and correct request counts (2026-12-23).** The page
+  compares hit ratio, requests and each cache status with the equally long window just before.
+  - **The page had been overstating traffic.** `count` on `httpRequestsAdaptiveGroups` is already scaled
+    up from the sample, and the code multiplied it by `sampleInterval` again: one zone showed 4.1M
+    requests over 30 days where Cloudflare's daily rollup has 357K. Busier paths are sampled harder,
+    so ratios built from the inflated counts were skewed too. Short windows were off by less.
+  - Both windows are read whole, grouped by cache status alone. Per-rule figures are not compared: they
+    come from the busiest 2,000 paths, whose share of the traffic differs from window to window.
+  - The headline ratio, request count and health grade now cover the whole zone for the same reason.
+  - The coverage line never appeared at 7 days: `httpRequests1hGroups` refuses more than 3 days on these
+    zones. It now uses the same whole-zone count.
+  - The earlier window was readable at 24 hours, 7 days and 30 days on every zone the token reaches.
 - **CI before deploy (2026-12-23).** CI used to start after the deploy, so it could not stop a bad one.
   Work now goes to a branch, and `deploy:live` waits for that commit's `check`, `browser` and `audit`
   jobs. New: a Chromium smoke test of all 23 pages on the real Worker with a made-up account, `npm audit`
@@ -1224,7 +1236,6 @@ that need a change in the Cloudflare dashboard are still open above.
 | Task | Why | Size | Blocked by |
 |---|---|---|---|
 | **CD** — deploy from GitHub Actions (CI already runs `check` + `lint`) | Deploys are local only | S | A way to supply account/zone/Access ids without putting them in the public repo — the reason there is no deploy job today |
-| **Cache range comparison** — current vs previous equivalent window (hit-ratio and volume delta) | Turns a point-in-time number into a trend signal | M | — |
 | **Per-user Access and Gateway breakdowns** | `userUuid`, `email`, `deviceId` are available and deliberately unqueried. (AI Gateway's per-user view, from its `user` tag, was decided separately on 2026-11-04 and does not extend to these) | S | **A privacy decision, not a technical one** — and under a shared bound token those reads are attributable to nobody |
 
 ---
