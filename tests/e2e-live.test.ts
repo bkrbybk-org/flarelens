@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
  * Opt-in, because it costs real API quota against a live account and depends on credentials
  * that only exist on an operator's machine:
  *
+ *   npm run verify:live        after a deploy; finds the host and the account by itself
  *   FLARELENS_E2E=1 npx vitest run tests/e2e-live.test.ts
  *
  * Credentials come from the gitignored .dev.vars (an Access service token that the app's Access
@@ -134,6 +135,49 @@ describe.skipIf(!creds)("E2E: deployed worker behind Cloudflare Access", () => {
 		expect(res.headers.get("cache-control")).toBe("no-store");
 		expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
 	}, 30_000);
+});
+
+/** The read routes behind the pages. Request Trace is left out: it needs a real Ray ID. */
+const range = () => ({ from: new Date(Date.now() - 86_400_000).toISOString(), to: new Date().toISOString(), granularity: "hourly" });
+const READS: [string, (() => Record<string, unknown>)?][] = [
+	["/api/accounts"],
+	["/api/access/tunnels"],
+	["/api/tunnels/history"],
+	["/api/gateway/policies"],
+	["/api/policy-config"],
+	["/api/waf/rulesets?include_zones=1"],
+	["/api/dns/records"],
+	["/api/zone-health/report"],
+	["/api/pqc/report"],
+	["/api/bots/report"],
+	["/api/shields/report"],
+	["/api/workers/scripts"],
+	["/api/workers/metrics", range],
+	["/api/workers-ai/usage", range],
+	["/api/access/usage", range],
+	["/api/gateway/usage", range],
+	["/api/audit/logs", range],
+	["/api/ai-gateway/usage", range],
+	["/api/ai-gateway/config", () => ({})],
+	["/api/ai-gateway/refusals", range],
+	["/api/ai-gateway/flags", range],
+];
+
+describe.skipIf(!creds).concurrent("E2E: every read route answers with data", () => {
+	const okay = ({ status, body }: { status: number; body: Record<string, unknown> }) => {
+		// The status and Cloudflare's message only: the result is real account data.
+		expect({ status, success: body.success, errors: body.errors }).toMatchObject({ status: 200, success: true });
+		expect(body.result).toBeTruthy();
+	};
+
+	it.each(READS)("%s", async (path, body) => {
+		okay(body ? await postJson(path, { accountId: ACCOUNT, ...body() }) : await getJson(`${path}${path.includes("?") ? "&" : "?"}account_id=${ACCOUNT}`));
+	}, 120_000);
+
+	it("/api/cache/analyze, for the first zone", async () => {
+		const zones = (await getJson(`/api/zones?account_id=${ACCOUNT}`)).body.result as { id: string }[];
+		okay(await postJson("/api/cache/analyze", { zoneId: zones[0].id, rangeHours: 24 }));
+	}, 120_000);
 });
 
 describe.skipIf(creds)("E2E suite", () => {

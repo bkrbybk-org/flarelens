@@ -1,8 +1,10 @@
 name: CI
 
+# Every branch, so a change is tested before it is deployed or reaches main. `npm run deploy:live`
+# refuses a commit these jobs have not passed (scripts/deploy-gate.mjs lists them by name).
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
 
 # The gate is read-only: it builds and tests, and touches nothing outside the runner.
@@ -11,28 +13,45 @@ permissions:
 
 # A newer push makes an in-flight run irrelevant; don't pay for both.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   check:
+    # A pull request from this repository was already tested by its push.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
 
       - uses: actions/setup-node@v5
         with:
-          # Wrangler 4 requires >=22, matching package.json engines.
-          node-version: 22
+          # The version production is built and deployed with.
+          node-version-file: .nvmrc
           cache: npm
 
       - run: npm ci
 
-      # tsc -b, the full test suite, the Vite build, and a wrangler dry-run — the same gate
-      # PROGRESS.md requires before a commit. The dry-run works against the placeholder
-      # wrangler.jsonc because it resolves no credentials and calls no API.
+      # tsc -b, the full test suite, the Vite build, and a wrangler dry-run. The dry-run works
+      # against the placeholder wrangler.jsonc because it resolves no credentials and calls no API.
       - run: npm run check
 
-      # Zero errors is the standard. The known TanStack useReactTable warnings are expected
-      # and do not fail the build; --max-warnings would turn them into false alarms.
+      # Zero errors is the standard; --max-warnings would turn known warnings into false alarms.
       - run: npm run lint
+
+  # Every page in Chromium, on the real Worker with a made-up account. No secrets, no live data.
+  browser:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run build
+      - run: npm run test:smoke

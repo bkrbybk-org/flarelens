@@ -8,10 +8,14 @@
     "build": "node scripts/copy-swagger-ui.mjs && vite build",
     "deploy": "npm run build && wrangler deploy",
     "test": "vitest run",
+    "test:changed": "vitest run --changed origin/main",
+    "test:smoke": "vitest run -c vitest.smoke.config.ts",
     "lint": "eslint .",
     "check": "tsc -b && vitest run && npm run build && wrangler deploy --dry-run --outdir=dist",
     "types": "wrangler types",
-    "deploy:live": "npm run build && wrangler deploy -c wrangler.local.jsonc"
+    "deploy:live": "node scripts/deploy-gate.mjs && npm run build && wrangler deploy -c wrangler.local.jsonc",
+    "verify:live": "node --use-system-ca scripts/verify-live.mjs",
+    "hooks": "git config core.hooksPath .githooks"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -30,6 +34,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^30.0.1",
+    "playwright": "^1.66.1",
     "swagger-ui-dist": "^5.33.0",
     "tailwindcss": "^4.3.2",
     "typescript": "^5.8.3",

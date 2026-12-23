@@ -121,6 +121,9 @@ src/cf-types.ts              Cloudflare API shapes shared by more than one route
 src/routes/                  One module per /api area, each exporting register<Area>Routes(app);
                              see the file for the full list (core, access, waf, ai-security, …);
                              docs.ts serves the OpenAPI document and the Swagger UI page
+scripts/deploy-gate.mjs      Refuses to deploy a commit CI has not passed
+scripts/name-scan.mjs        Pre-push: stops private names and real ids reaching this public repository
+scripts/verify-live.mjs      Checks the deployed site after a deploy
 scripts/copy-swagger-ui.mjs  Copies Swagger UI's dist assets into web/public/docs/ at build time
 src/lib/auth.ts              Credential resolution: Access JWT verification, account/zone allowlist
 src/lib/waf-meta.ts          Ruleset metadata flattening (managed/custom, entrypoints)
@@ -335,7 +338,11 @@ carries no deployment's configuration. Fill them in, or keep your real values ou
 ```bash
 cp wrangler.jsonc wrangler.local.jsonc   # edit with your ids; the file is gitignored
 npm run deploy:live                      # deploys with wrangler.local.jsonc
+npm run verify:live                      # checks what is now being served
 ```
+
+`deploy:live` first runs [scripts/deploy-gate.mjs](scripts/deploy-gate.mjs), which refuses a commit
+that CI has not passed: see [Releasing a change](#releasing-a-change).
 
 `npm run deploy` uses the committed `wrangler.jsonc`, which will not deploy anywhere real until
 its placeholders are replaced. Secrets never belong in either file — `CF_API_TOKEN` is set with
@@ -653,6 +660,8 @@ get a real browser-like environment, without either leaking into the other.
 | Compatibility | `tests/compat-upstream-shapes.test.ts` | Upstream drift the app does not control: pagination, partial-scope tokens, unknown detection categories, non-JSON responses, and the Workers globals Node lacks |
 | Security | `tests/security-boundaries.test.ts`, `tests/routes-auth.test.ts`, `tests/no-adhoc-auth.test.ts`, `tests/matched-data.test.ts` | The adversarial half: credential confinement, allowlist evasion, input handling, the guardrail keeping credential resolution in one module, and the prompt-decryption boundaries — key never stored, never sent, never exported. `routes-auth.test.ts` also requires every account- or zone-scoped route to refuse a non-allowlisted scope with no upstream call and no cache access — checked against a mutant with the check deleted from each route |
 | Regression | `tests/shell-layout.test.ts`, `tests/refresh-affordance.test.ts`, `tests/apps-export.test.ts`, `tests/error-boundary.test.ts`, `tests/waf-wide-window.test.ts`, `tests/app-server-mode-accounts.test.ts`, `tests/tsconfig-references.test.ts`, `tests/session-errors.test.ts`, `tests/lint-ignores.test.ts`, `tests/upstream-timeout.test.ts` | Failures with no runtime error to catch them: the flex height chain and PageShell as the sole scroller, refresh living only in the top bar, CSV exporting rendered text rather than raw JSON, and the error-boundary message formatter; that only a 401 ever ends the session (every `onAuthError` call must sit under `isSessionError`), and that ESLint keeps ignoring the copied Swagger UI bundles; that every upstream call is bounded — a timeout becomes a 504 in Cloudflare's error shape, and no module calls `fetch` directly |
+| Release gates | `tests/release-gates.test.ts` | The deploy gate and the pre-push name scan, run as commands against throwaway repositories |
+| Browser smoke | `tests/smoke/pages.smoke.ts` | Every page in Chromium on the real Worker with a made-up account; see [In CI](#in-ci) |
 | E2E | `tests/e2e-live.test.ts` | The deployed Worker through real Cloudflare Access with the bound token. **Opt-in** |
 
 Some suites assert against source text rather than behaviour — that a page has its own scroll
@@ -668,11 +677,50 @@ The E2E suite needs an Access service token that the app's Access policy admits,
 gitignored `.dev.vars` (or `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` in the environment):
 
 ```bash
-FLARELENS_E2E=1 npx vitest run tests/e2e-live.test.ts
+npm run verify:live
 ```
 
-It hits production by default; point it elsewhere with `FLARELENS_E2E_URL`. It spends real
+That finds the host and account in `wrangler.local.jsonc`. To run the suite alone, or against another
+host, set `FLARELENS_E2E=1`, `FLARELENS_E2E_URL` and `FLARELENS_E2E_ACCOUNT`. It covers the Access
+gate, the allowlist, and every read route except Request Trace. It spends real
 Cloudflare API quota, which is why it never runs as part of `npm test`.
+
+### In CI
+
+| Job | Runs on | What it does |
+|---|---|---|
+| `check` | every push | `npm run check` and `npm run lint` |
+| `browser` | every push | `npm run test:smoke`: all 23 pages and `/docs` in headless Chromium |
+| `audit` | every push, and Mondays | `npm audit`, failing on high and critical advisories |
+
+All three use the Node version in [.nvmrc](.nvmrc), the one production is built and deployed with.
+Pull requests from forks run `check` and `browser`.
+
+The smoke test ([tests/smoke/](tests/smoke/)) runs the real Worker and the built SPA in server mode, with a made-up
+Cloudflare account behind them. Each page must show a value only that account's data can put there,
+with no console error, no failed request and nothing blocked by the Content-Security-Policy. It is
+the only test that runs under the real CSP and that joins a page to what the Worker really sends it.
+A request the made-up account has no answer for fails the run and names what to add. To run it
+locally: `npx playwright install --only-shell chromium` once, then `npm run build && npm run test:smoke`.
+
+CI never touches the live site. This repository is public and so are its logs, and a failing
+assertion would print real account data into them.
+
+### Releasing a change
+
+1. `npm run test:changed` and the type check while working; CI runs the rest.
+2. Push a branch and let CI test it.
+3. `npm run deploy:live` from that branch. It waits for the three jobs, and refuses if one failed, if
+   there are uncommitted changes, or if the branch does not contain the latest `main` (deploying it
+   would roll production back). `SKIP_CI_GATE=1` overrides it, for a GitHub outage or a rollback.
+4. `npm run verify:live`: waits until the site serves the local build, then runs the live E2E suite.
+5. Fast-forward `main` to the branch and push.
+
+**Before the first push from a clone,** run `npm run hooks`. It turns on
+[scripts/name-scan.mjs](scripts/name-scan.mjs), which stops a push whose commits contain a name from
+`.git/info/private-names` (one per line; customers, people, internal hosts), an id or hostname from
+`wrangler.local.jsonc`, or a value from `.dev.vars`. It has to run before the push: once CI sees a
+name, it is already public.
 
 ## Scripts
 
@@ -681,9 +729,13 @@ Cloudflare API quota, which is why it never runs as part of `npm test`.
 | `npm test` | Vitest suite — unit, integration, system, compatibility, security and regression layers (see [Tests](#tests)). Excludes the opt-in live E2E suite |
 | `npm run check` | tsc project build + tests + vite build + wrangler dry-run |
 | `npm run lint` | ESLint |
+| `npm run test:changed` | Only the tests that import something changed since `origin/main`. Tests that read source as text are not found this way; CI runs them |
+| `npm run test:smoke` | Every page in Chromium against a made-up account (needs `npm run build` first) |
+| `npm run verify:live` | After a deploy: the served bundle, then the live E2E suite. Add `-- <version id>` to wait for that version |
+| `npm run hooks` | Turns on the pre-push name scan for this clone |
 | `npm run build` | Copies Swagger UI's assets into `web/public/docs/` ([scripts/copy-swagger-ui.mjs](scripts/copy-swagger-ui.mjs)), then Vite production build → `web/dist` |
 | `npm run deploy` | Build then `wrangler deploy` with the placeholder `wrangler.jsonc` |
-| `npm run deploy:live` | Build then deploy with the gitignored `wrangler.local.jsonc` — the real deployment |
+| `npm run deploy:live` | Wait for CI to pass on this commit, then build and deploy with the gitignored `wrangler.local.jsonc` — the real deployment |
 
 ## Debugging the UI against real data
 

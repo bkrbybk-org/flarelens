@@ -39,7 +39,7 @@ beforeEach(() => {
 		const list = (result: unknown[]) => json({ success: true, result, result_info: { total_pages: 1 } });
 
 		if (url.includes("/graphql")) return json({ data: {} });
-		if (url.includes("/accounts?") || url.endsWith("/accounts")) return list([{ id: ACCOUNT, name: "NFR - TH - NTT" }]);
+		if (url.includes("/accounts?") || url.endsWith("/accounts")) return list([{ id: ACCOUNT, name: "Example Account" }]);
 		if (url.includes("/zones?")) return list([{ id: ZONE, name: "example.com" }]);
 		if (url.includes(`/zones/${ZONE}`)) return json({ success: true, result: { id: ZONE, name: "example.com" } });
 		if (url.includes("/access/apps") && url.includes("/policies")) return list([{ id: "pol-1", name: "Allow team", decision: "allow" }]);
