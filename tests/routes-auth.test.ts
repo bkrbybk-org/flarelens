@@ -154,9 +154,36 @@ const SCOPED_ROUTES: { name: string; request: (account: string, zone: string) =>
 	{ name: "POST /api/workers/metrics", request: (a) => ({ path: "/api/workers/metrics", init: post({ accountId: a, ...RANGE }) }) },
 	{ name: "POST /api/workers-ai/usage", request: (a) => ({ path: "/api/workers-ai/usage", init: post({ accountId: a, ...RANGE }) }) },
 	{ name: "POST /api/ai-gateway/usage", request: (a) => ({ path: "/api/ai-gateway/usage", init: post({ accountId: a, ...RANGE }) }) },
+	{ name: "POST /api/ai-gateway/config", request: (a) => ({ path: "/api/ai-gateway/config", init: post({ accountId: a }) }) },
+	{ name: "POST /api/ai-gateway/refusals", request: (a) => ({ path: "/api/ai-gateway/refusals", init: post({ accountId: a, ...RANGE }) }) },
+	{ name: "POST /api/ai-gateway/flags", request: (a) => ({ path: "/api/ai-gateway/flags", init: post({ accountId: a, ...RANGE }) }) },
+	{ name: "POST /api/request/context", request: (a, z) => ({ path: "/api/request/context", init: post({ accountId: a, zoneId: z }) }) },
 	{ name: "POST /api/request/trace", request: (a) => ({ path: "/api/request/trace", init: post({ accountId: a, rayId: "8c1f2a3b4c5d6e7f" }) }) },
 	{ name: "POST /api/cache/analyze", request: (_a, z) => ({ path: "/api/cache/analyze", init: post({ zoneId: z }) }) },
 ];
+
+/** Routes with no caller-supplied account or zone under the shared token, each with the reason. */
+const UNSCOPED_ROUTES: Record<string, string> = {
+	"GET /health": "liveness only",
+	"GET /docs": "static page, gated above",
+	"GET /api/openapi.json": "static document, gated above",
+	"GET /api/config": "reports the mode; tested below",
+	"GET /api/accounts": "takes no account; gated above",
+	"POST /api/ai-security/analyze": "refuses the shared token; tested below",
+};
+
+describe("the scope table is complete", () => {
+	// "ALL" is the header middleware and the static asset fallback, not an API route.
+	const registered = [...new Set(app.routes.filter((r) => r.method !== "ALL").map((r) => `${r.method} ${r.path}`))].sort();
+
+	it("covers every registered route, or names why it has no scope", () => {
+		expect(registered).toEqual([...new Set([...SCOPED_ROUTES.map((r) => r.name), ...Object.keys(UNSCOPED_ROUTES)])].sort());
+	});
+
+	it("registers no all-method API route, which the check above would not see", () => {
+		expect(app.routes.filter((r) => r.method === "ALL" && r.path !== "*" && r.path !== "/*")).toEqual([]);
+	});
+});
 
 describe("server mode cannot reach a scope the deployment has not allowlisted", () => {
 	// Only 5 of these routes had this pinned before. The rest relied on the scope check being
@@ -182,6 +209,21 @@ describe("server mode cannot reach a scope the deployment has not allowlisted", 
 		expect(res.status).toBe(403);
 		expect(upstreamAuth).toEqual([]);
 		expect(cacheCalls).toEqual([]);
+	});
+
+	it.each(SCOPED_ROUTES)("$name refuses an unauthenticated request before calling upstream", async ({ request }) => {
+		const { path, init } = request(ALLOWED_ACCOUNT, ZONE);
+		const res = await app.request(path, init, SERVER_ENV, ctx());
+		expect(res.status).toBe(401);
+		expect(upstreamAuth).toEqual([]);
+	});
+
+	it("POST /api/request/context refuses another zone even with an allowlisted account", async () => {
+		const jwt = await makeJwt();
+		const init = post({ accountId: ALLOWED_ACCOUNT, zoneId: OTHER_ZONE });
+		const res = await app.request("/api/request/context", { ...init, headers: { "Content-Type": "application/json", "Cf-Access-Jwt-Assertion": jwt } }, SERVER_ENV, ctx());
+		expect(res.status).toBe(403);
+		expect(upstreamAuth).toEqual([]);
 	});
 
 	it.each(SCOPED_ROUTES)("$name lets the allowlisted scope through, so the refusal above is the allowlist's doing", async ({ request }) => {
