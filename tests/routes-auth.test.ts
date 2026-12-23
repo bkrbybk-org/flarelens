@@ -158,6 +158,7 @@ const SCOPED_ROUTES: { name: string; request: (account: string, zone: string) =>
 	{ name: "POST /api/ai-gateway/refusals", request: (a) => ({ path: "/api/ai-gateway/refusals", init: post({ accountId: a, ...RANGE }) }) },
 	{ name: "POST /api/ai-gateway/flags", request: (a) => ({ path: "/api/ai-gateway/flags", init: post({ accountId: a, ...RANGE }) }) },
 	{ name: "POST /api/request/context", request: (a, z) => ({ path: "/api/request/context", init: post({ accountId: a, zoneId: z }) }) },
+	{ name: "GET /api/policy-config", request: (a) => ({ path: `/api/policy-config?account_id=${a}` }) },
 	{ name: "POST /api/request/trace", request: (a) => ({ path: "/api/request/trace", init: post({ accountId: a, rayId: "8c1f2a3b4c5d6e7f" }) }) },
 	{ name: "POST /api/cache/analyze", request: (_a, z) => ({ path: "/api/cache/analyze", init: post({ zoneId: z }) }) },
 ];

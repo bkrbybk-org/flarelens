@@ -173,6 +173,7 @@ export function buildOpenApiDocument({ version, serverUrl }: OpenApiOptions): Re
 			{ name: "Core", description: "Bootstrap: health, accounts, deployment config, zones." },
 			{ name: "Access", description: "Zero Trust Access applications, policies, identity providers." },
 			{ name: "Access Usage", description: "Access login telemetry." },
+			{ name: "Policy Changes", description: "Rule configuration, read for snapshots the browser keeps and compares." },
 			{ name: "Audit Log", description: "Who changed what in the account, and when." },
 			{ name: "AI Gateway", description: "AI Gateway request volume, tokens, spend." },
 			{ name: "AI Security", description: "AI Security for Apps detections." },
@@ -303,6 +304,21 @@ export function buildOpenApiDocument({ version, serverUrl }: OpenApiOptions): Re
 						401: response401,
 						403: response403,
 						502: response502,
+					},
+				},
+			},
+			"/api/policy-config": {
+				get: {
+					tags: ["Policy Changes"],
+					summary: "Rule configuration for a policy snapshot",
+					description:
+						"Every custom ruleset rule (account and zones, all phases) with its full parameters, every Gateway rule, and the account's Zero Trust lists by name and size. Not cached and not stored. Each account, zone and ruleset that could not be read carries an `error`, as do `gateway` and `lists`, and `zonesError` is set when the zones could not be listed. Rules inside Cloudflare's managed rulesets are not included; the rules that deploy them, with their overrides, are. Header values and fields named like a secret are replaced by a short fingerprint (`hidden:…`).",
+					parameters: [accountIdQuery],
+					responses: {
+						200: okJson(successEnvelope(genericObject)),
+						400: response400,
+						401: response401,
+						403: response403,
 					},
 				},
 			},

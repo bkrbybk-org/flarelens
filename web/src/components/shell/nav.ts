@@ -9,6 +9,7 @@ import {
 	CoinIcon,
 	DatabaseIcon,
 	GlobeIcon,
+	HistoryIcon,
 	KeyIcon,
 	LockIcon,
 	PencilIcon,
@@ -72,6 +73,7 @@ export const NAV_GROUPS: { label: string; items: { route: Route; label: string; 
 		label: "Audit",
 		items: [
 			{ route: "findings", label: "Findings", icon: AlertIcon },
+			{ route: "changes", label: "Policy Changes", icon: HistoryIcon },
 			{ route: "audit", label: "Audit Log", icon: PencilIcon },
 		],
 	},

@@ -23,6 +23,7 @@ import { DnsPage } from "./features/dns/DnsPage";
 import { BotsPage } from "./features/bots/BotsPage";
 import { RequestTracePage } from "./features/request/RequestTracePage";
 import { CostPage } from "./features/cost/CostPage";
+import { PolicyChangesPage } from "./features/changes/PolicyChangesPage";
 import { AuditLogPage } from "./features/audit/AuditLogPage";
 import { AiSecurityPage } from "./features/ai-security/AiSecurityPage";
 import { ShieldsPage } from "./features/shields/ShieldsPage";
@@ -83,6 +84,7 @@ const PAGE_TITLES: Record<Route, string> = {
 	cost: "Cost & Usage",
 	findings: "Findings",
 	audit: "Audit Log",
+	changes: "Policy Changes",
 	"access-tester": "Access Policy Tester",
 	shields: "Page & API Shield",
 };
@@ -553,6 +555,7 @@ export default function App() {
 					{route === "workers-ai" && <WorkersAiPage session={session} timeRange={timeRange} onAuthError={handleDisconnect} />}
 					{route === "ai-gateway" && <AiGatewayPage session={session} timeRange={timeRange} onAuthError={handleDisconnect} />}
 					{route === "request" && <RequestTracePage session={session} zones={zones.zones} onAuthError={handleDisconnect} />}
+					{route === "changes" && <PolicyChangesPage key={session.accountId} session={session} onAuthError={handleDisconnect} />}
 					{route === "tunnels" && <TunnelMapPage session={session} onAuthError={handleDisconnect} />}
 					{route === "gateway" && <GatewayPage session={session} timeRange={timeRange} onAuthError={handleDisconnect} />}
 					{route === "gateway-policies" && <GatewayPoliciesPage session={session} onAuthError={handleDisconnect} />}

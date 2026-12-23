@@ -135,6 +135,10 @@ export const PencilIcon = (p: IconProps) => (
 	<svg {...base(p)}><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z" /></svg>
 );
 
+export const HistoryIcon = (p: IconProps) => (
+	<svg {...base(p)}><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" /></svg>
+);
+
 export const TrashIcon = (p: IconProps) => (
 	<svg {...base(p)}><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6" /></svg>
 );

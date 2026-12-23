@@ -264,6 +264,11 @@ export function fetchTunnelMap<T>(token: string, accountId: string, opts?: { fre
 	return apiFetchCached<T>(`/api/access/tunnels?account_id=${encodeURIComponent(accountId)}`, token, opts?.fresh);
 }
 
+/** Rulesets, Gateway rules and lists for a policy snapshot. Not cached. */
+export function fetchPolicyConfig<T>(token: string, accountId: string): Promise<T> {
+	return apiFetch<T>(`/api/policy-config?account_id=${encodeURIComponent(accountId)}`, token);
+}
+
 /** Every tunnel's creator and last change, for the tunnel list. Not cached. */
 export function fetchTunnelHistories<T>(token: string, accountId: string): Promise<T> {
 	return apiFetch<T>(`/api/tunnels/history?account_id=${encodeURIComponent(accountId)}`, token);

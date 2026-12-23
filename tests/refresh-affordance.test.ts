@@ -59,6 +59,7 @@ describe("refresh", () => {
 			"DnsPage.tsx",
 			"GatewayPage.tsx",
 			"GatewayPoliciesPage.tsx",
+			"PolicyChangesPage.tsx",
 			"PqcPage.tsx",
 			"ShieldsPage.tsx",
 			"TunnelMapPage.tsx",

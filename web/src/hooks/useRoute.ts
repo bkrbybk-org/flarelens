@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
-export type Route = "access" | "groups" | "waf" | "cache" | "ai-security" | "request" | "workers" | "workers-ai" | "ai-gateway" | "access-usage" | "tunnels" | "gateway" | "gateway-policies" | "pqc" | "zone-health" | "dns" | "bots" | "cost" | "findings" | "shields" | "audit" | "access-tester";
+export type Route = "access" | "groups" | "waf" | "cache" | "ai-security" | "request" | "workers" | "workers-ai" | "ai-gateway" | "access-usage" | "tunnels" | "gateway" | "gateway-policies" | "pqc" | "zone-health" | "dns" | "bots" | "cost" | "findings" | "shields" | "audit" | "changes" | "access-tester";
 
-export const ROUTES: Route[] = ["access", "groups", "waf", "cache", "ai-security", "request", "workers", "workers-ai", "ai-gateway", "access-usage", "tunnels", "gateway", "gateway-policies", "pqc", "zone-health", "dns", "bots", "cost", "findings", "shields", "audit", "access-tester"];
+export const ROUTES: Route[] = ["access", "groups", "waf", "cache", "ai-security", "request", "workers", "workers-ai", "ai-gateway", "access-usage", "tunnels", "gateway", "gateway-policies", "pqc", "zone-health", "dns", "bots", "cost", "findings", "shields", "audit", "changes", "access-tester"];
 
 /** Routes that were merged into another page; their links (and query) land on the new one. */
 const ALIASES: Record<string, Route> = { why: "request" };

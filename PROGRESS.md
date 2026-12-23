@@ -4,14 +4,14 @@ Status snapshot, last reviewed **2026-11-04** against a read of the tree, the ga
 probe of the deployed Worker (running version and response headers). See [README.md](README.md) for how to run the app; this file tracks where the
 work stands.
 
-**TL;DR** — Twenty-two sections, 33 API routes (31 under `/api/*`, plus `/health` and `/docs`), 1,444 tests green across 102 files, all type-checked, `tsc -b` clean, 0 lint errors and 0 warnings, `npm audit` clean.
+**TL;DR** — Twenty-three sections, 34 API routes (32 under `/api/*`, plus `/health` and `/docs`), 1,487 tests green across 106 files, all type-checked, `tsc -b` clean, 0 lint errors and 0 warnings, `npm audit` clean.
 **Deployed and live** at `flarelens.example.com`, behind Cloudflare Access, running in server
 mode: the Worker holds a read-only `CF_API_TOKEN` and Access authenticates operators, so the UI
 no longer asks for a token. Every section has been exercised against real account data through an
 Access service token. Two halves were built from Cloudflare's docs before the token could read
 them and have since been verified live: bot management (2026-09-27) and API Shield (2026-09-27).
 Connector CPU/memory is the one feature still tested only against mocks — see Open issues.
-Running version `eedcf887`, deployed 2026-12-23 (dependency security updates; before it, 2026-12-15, `aa5eaba4`: creator and last change in the Tunnels list; before it the same day, `3c60fc19`: who created and last changed each tunnel; before it, 2026-11-11, `44c46868`: full per-rule WAF counts; Tunnel Map keeps an app's hostnames no tunnel serves; before it, 2026-11-10, `c14ac91a`: Tunnel Map rows keyed per Access app, every app on a tunnel hostname joined to it; before it, 2026-11-06, `e9c8999e`: budgets, coverage gaps, flags, slice-aware logs, chart by action, cache savings, emails hidden on every page; before it the same day, `3b835b01`: gateway settings, dynamic routes and refusal reasons from the AI Gateway REST API; before it the same day, `a9251d95`: hide names while presenting; Sankey tag column, latency colour, tour, PNG/SVG export, Blocked → AI Security link; before it the same day, `6c7778e5`: Sankey margins fitted to their labels; `a5925e16`: Sankey sizes by requests with the action column; 2026-11-05, `25b865ef`: Sankey action column; `d817d068`: Sankey columns and colours, band figures and a small-path cut-off, table view and CSV export; before it the same day, `26010d25`: Sankey band drill and change since the previous window; `b35e5903`: Sankey health colours, tap-to-pin traces and the untagged-gateway insight; before it the same day, `aacdabff`: AI Gateway user → gateway → model Sankey, chart axis labels scale with presentation text; before it the same day, `be6b68a9`: larger text in presentation mode; before it the same day, `59a89e1b`: AI Gateway fits a 1080p presentation screen, no float residue as untagged spend; before it the same day, `1f977c7a`: AI Gateway chart opens on spend; before it, `326b382b` on 2026-11-04: AI Gateway page laid out for a demo; before it the same day, `46b2b954`: AI Gateway cost and tokens per user; before it the same day, `61d851f8`: AI Gateway cost view: budget, forecast, granularity, chart types, donuts; before it the same day, `72fe6709`: AI Gateway spend by tag; before it the same day, `720c787b`: AI Gateway sessions, clients, provider names, spend line, active days, session health, prompt cache; before it the same day, `a9e33353`: page rotation in presentation mode; before it the same day, `662526be`: full-screen presentation mode on every page; before it the same day, `59db4f87`: AI Gateway timeframe buttons and stacked chart by gateway, model, Workers AI vs third-party; before it the same day, `19bcacaa`: AI Gateway overview and drill-down; before it, 2026-10-28, `1ba2856c`: Request Trace: every rule's action and collapsible condition, match credited to the right deployment; before it, 2026-10-27, `62f72dcb`: 7-day slice search, why each rule matched or not, a draft's reach, the rule across the zone, the client's timeline, OWASP and bot detail, managed-rule exception options, Markdown case report; before it the same day, `fc809574`: Request Trace and Why Blocked? merged into one false-positive / false-negative page; before it the same day, `c044627c`: added accounts, Why Was This Blocked?). Before it, 2026-09-28: full WAF counts from the groups dataset, timeouts, rulesets cache, AI-crawler finding, managed-rule overrides, Audit Log, Access Policy Tester. Each earlier deploy, and what
+Running version `52200a11`, deployed 2026-12-23 (Policy Changes: snapshots and their comparison; before it the same day, `eedcf887`: dependency security updates; before it, 2026-12-15, `aa5eaba4`: creator and last change in the Tunnels list; before it the same day, `3c60fc19`: who created and last changed each tunnel; before it, 2026-11-11, `44c46868`: full per-rule WAF counts; Tunnel Map keeps an app's hostnames no tunnel serves; before it, 2026-11-10, `c14ac91a`: Tunnel Map rows keyed per Access app, every app on a tunnel hostname joined to it; before it, 2026-11-06, `e9c8999e`: budgets, coverage gaps, flags, slice-aware logs, chart by action, cache savings, emails hidden on every page; before it the same day, `3b835b01`: gateway settings, dynamic routes and refusal reasons from the AI Gateway REST API; before it the same day, `a9251d95`: hide names while presenting; Sankey tag column, latency colour, tour, PNG/SVG export, Blocked → AI Security link; before it the same day, `6c7778e5`: Sankey margins fitted to their labels; `a5925e16`: Sankey sizes by requests with the action column; 2026-11-05, `25b865ef`: Sankey action column; `d817d068`: Sankey columns and colours, band figures and a small-path cut-off, table view and CSV export; before it the same day, `26010d25`: Sankey band drill and change since the previous window; `b35e5903`: Sankey health colours, tap-to-pin traces and the untagged-gateway insight; before it the same day, `aacdabff`: AI Gateway user → gateway → model Sankey, chart axis labels scale with presentation text; before it the same day, `be6b68a9`: larger text in presentation mode; before it the same day, `59a89e1b`: AI Gateway fits a 1080p presentation screen, no float residue as untagged spend; before it the same day, `1f977c7a`: AI Gateway chart opens on spend; before it, `326b382b` on 2026-11-04: AI Gateway page laid out for a demo; before it the same day, `46b2b954`: AI Gateway cost and tokens per user; before it the same day, `61d851f8`: AI Gateway cost view: budget, forecast, granularity, chart types, donuts; before it the same day, `72fe6709`: AI Gateway spend by tag; before it the same day, `720c787b`: AI Gateway sessions, clients, provider names, spend line, active days, session health, prompt cache; before it the same day, `a9e33353`: page rotation in presentation mode; before it the same day, `662526be`: full-screen presentation mode on every page; before it the same day, `59db4f87`: AI Gateway timeframe buttons and stacked chart by gateway, model, Workers AI vs third-party; before it the same day, `19bcacaa`: AI Gateway overview and drill-down; before it, 2026-10-28, `1ba2856c`: Request Trace: every rule's action and collapsible condition, match credited to the right deployment; before it, 2026-10-27, `62f72dcb`: 7-day slice search, why each rule matched or not, a draft's reach, the rule across the zone, the client's timeline, OWASP and bot detail, managed-rule exception options, Markdown case report; before it the same day, `fc809574`: Request Trace and Why Blocked? merged into one false-positive / false-negative page; before it the same day, `c044627c`: added accounts, Why Was This Blocked?). Before it, 2026-09-28: full WAF counts from the groups dataset, timeouts, rulesets cache, AI-crawler finding, managed-rule overrides, Audit Log, Access Policy Tester. Each earlier deploy, and what
 it carried, is recorded under Recently resolved; the performance baseline from `fe2564bb` stands:
 `/api/data` 13.8s → 4.4s, `/api/access/tunnels` 12.7s → 4.0s (now ~5.2s with the connector reads),
 `/api/pqc/report` 6.5s → 4.3s, uncached, measured in production.
@@ -32,7 +32,7 @@ pull request; there is no deploy job, deliberately — see the note under Recent
 
 ## Sections
 
-Twenty-two sections, grouped in the sidebar by Cloudflare product area:
+Twenty-three sections, grouped in the sidebar by Cloudflare product area:
 
 | Group | Routes |
 |---|---|
@@ -40,7 +40,7 @@ Twenty-two sections, grouped in the sidebar by Cloudflare product area:
 | Security | `#/waf`, `#/ai-security`, `#/request`, `#/pqc`, `#/zone-health`, `#/dns`, `#/bots`, `#/shields` |
 | Performance | `#/cache` |
 | Developer Platform | `#/workers`, `#/workers-ai`, `#/ai-gateway`, `#/cost` |
-| Audit | `#/findings`, `#/audit` |
+| Audit | `#/findings`, `#/changes`, `#/audit` |
 
 Beyond the sections: a command palette (⌘K), saved views per account, a light/dark/system theme,
 full-screen presentation mode with page rotation,
@@ -112,6 +112,7 @@ of the calling token — see the P2 entry below.
 | `GET /api/gateway/policies` | account | Gateway Policies — the account's Gateway rules in enforcement order (DNS resolver → DNS → network → HTTP), with findings. Edge-cached |
 | `GET /api/shields/report` | account (optional zone) | Page & API Shield — Page Shield status, scripts, connections and policies, and API Shield endpoints, schema validation and session identifiers, each read degrading on its own. Edge-cached |
 | `GET /api/tunnels/:tunnelId/metrics` | account | Connector CPU/memory from a metrics endpoint named only in the `TUNNEL_METRICS` secret, never in the request; 404 when the tunnel has none |
+| `GET /api/policy-config` | account | Policy Changes — every custom ruleset rule, Gateway rule and list, whole, with an `error` on each part that could not be read. Header values fingerprinted. Not cached, not stored |
 | `POST /api/audit/logs` | account | Audit Log — Cloudflare's v2 account audit log for a window of up to 30 days, paged by cursor to 5,000 events. Actor IPs and request/response bodies are withheld. Not cached |
 | `GET /api/openapi.json` | — (auth required) | OpenAPI 3.0.3 document for every route, server URL taken from the request |
 | `GET /docs` | — (auth required) | Swagger UI, self-hosted; the one path whose CSP adds `'unsafe-inline'` to `style-src` |
@@ -145,6 +146,8 @@ documents, so no caller text reaches a query.
 | [src/http.ts](src/http.ts), [src/env.ts](src/env.ts), [src/cf-types.ts](src/cf-types.ts) | Shared route helpers (`validHexId`, cache headers, `SECURITY_HEADERS`, `securityHeadersFor` with the `/docs` CSP exception), the `Env`/`App` types, Cloudflare shapes shared between routes |
 | [src/lib/cf-rest.ts](src/lib/cf-rest.ts) | The one Cloudflare REST client: `upstreamFetch` (25s limit; a timeout becomes a 504 in Cloudflare's error shape), `CF_API_BASE`, `authHeaders`, `fetchCloudflare`/`fetchCloudflareAll`, paginated `restList`, bounded `mapWithConcurrency` |
 | [src/openapi.ts](src/openapi.ts) | OpenAPI 3.0.3 document builder — 3.0 because API Shield rejects 3.1; tests pin it against Hono's own route table |
+| [src/lib/policy-config.ts](src/lib/policy-config.ts) | The rules half of a policy snapshot: per-scope ruleset reads, every failure named |
+| [web/src/lib/snapshots/](web/src/lib/snapshots/) | Policy snapshots: `capture`, `store` (IndexedDB), `diff` (the comparison), `redact` (single source, also run by the Worker) |
 | [src/lib/audit-log.ts](src/lib/audit-log.ts) | Account audit log: cursor-paged v2 read capped at 5,000 events; IPs and bodies withheld; dashboard analytics queries flagged read-only |
 | [src/lib/dns-records.ts](src/lib/dns-records.ts) | DNS Records: flattened records, `origin-exposed` / `internal-address` flags, per-zone errors kept |
 | [src/lib/ratelimit-bot.ts](src/lib/ratelimit-bot.ts) | Rate-limit entrypoint rules (404 = real zero, 403 = unknown) and bot management settings with plan-tier inference and findings |
@@ -248,6 +251,7 @@ Disconnect clears the store.
 | `flarelens_extra_accounts` | sessionStorage | Accounts added in this tab with their own token (id, name, token). Wiped on disconnect; never written to disk |
 | `cf_api_token`, `cf_account_id`, `cf_account_name` | sessionStorage | Cleared on tab close; never persisted to disk |
 | `cf_zt_prefs` | localStorage | `PREFS_VERSION = 3`; a version bump discards saved column order/visibility so new defaults apply. The policies table keeps its own `policyColumnVisibility` / `policyColumnOrder` keys: it shares column ids (`name`, `updated_at`, `id`) with the applications table, so one saved order would scramble the other |
+| `flarelens` / `snapshots` | IndexedDB | Policy Changes snapshots, by account, 20 each. Holds customer configuration, so it is the one store that outlives signing out by design; the page says so and can delete all of it |
 | `flarelens_saved_views` | localStorage | Saved views: name + hash + account, listed only for the current account, capped at 50 each |
 | `flarelens_recent_commands` | localStorage | Command palette's recently used commands |
 | `flarelens_rotation` | localStorage | Presentation-mode page rotation: the chosen pages and interval |
@@ -261,7 +265,7 @@ DOM; and a `component` project, `environment: "jsdom"` + `@testing-library/react
 rendered components — `tests/components/setup.ts` wires jest-dom matchers and RTL's auto-cleanup
 into that project only, so the node project's Workers-shaped globals stay untouched).
 
-102 test files, 1,444 tests. [README.md](README.md#tests) keeps the per-file table by layer (unit,
+106 test files, 1,487 tests. [README.md](README.md#tests) keeps the per-file table by layer (unit,
 component, integration, system, compatibility, security, regression, opt-in E2E) and is the one
 place that list is maintained — this file used to carry a second copy that had fallen a dozen
 files behind.
@@ -401,6 +405,18 @@ files behind.
 
 ### Recently resolved
 
+- **Policy Changes: snapshot diff (2026-12-23, `52200a11`).** `#/changes`; what it covers is in the README.
+  - Stored in IndexedDB, not Worker KV (decided 2026-08-02): KV would put customer Access and WAF config
+    at rest in our account and need every read to re-verify the caller's token against the account.
+  - The existing WAF and Gateway routes could not feed it. They keep only the fields their pages show, so
+    a rate-limit threshold could change unseen, and the WAF read silently skips a ruleset it is refused,
+    which a comparison would report as deleted. `GET /api/policy-config` returns whole rules and names
+    each unread part; the comparison leaves those out and says so.
+  - Live: 46 applications, 94 rules (all 94 operator rules the WAF page knows), 43 Gateway rules, 6 lists;
+    about 160 KB and 6–12 s a read. Two reads in a row differ by nothing; four edits made to a copy came
+    back as exactly four changes. Four rulesets answer `request is not authorized` and are always listed
+    as not compared. The first deploy read no rulesets at all: that endpoint refuses `per_page` over 50
+    and pages by cursor, unlike the rest; now pinned by a test.
 - **Dependency security updates, and the auth-test gaps (2026-12-23, `eedcf887`).**
   - `npm audit` had gone from clean to 23 advisories (2 critical, 7 high, 14 moderate). `npm audit fix`
     cleared all of them within the existing ranges, so only the lockfile changed. One was in shipped
@@ -1198,15 +1214,6 @@ that need a change in the Cloudflare dashboard are still open above.
 | **CD** — deploy from GitHub Actions (CI already runs `check` + `lint`) | Deploys are local only | S | A way to supply account/zone/Access ids without putting them in the public repo — the reason there is no deploy job today |
 | **Cache range comparison** — current vs previous equivalent window (hit-ratio and volume delta) | Turns a point-in-time number into a trend signal | M | — |
 | **Per-user Access and Gateway breakdowns** | `userUuid`, `email`, `deviceId` are available and deliberately unqueried. (AI Gateway's per-user view, from its `user` tag, was decided separately on 2026-11-04 and does not extend to these) | S | **A privacy decision, not a technical one** — and under a shared bound token those reads are attributable to nobody |
-| **Snapshot diff / audit trail** — capture policy snapshots, diff them (and diff the newest against live) | Biggest product differentiator; answers "what changed since the last review" | L | Nothing — **designed and ready to build** |
-
-**Snapshot storage decision (2026-08-02):** client-side **IndexedDB**, not Worker KV. KV would
-put customer Access/WAF config at rest in our own account and would force every read to
-live-verify the caller's token against the account — trusting the `account_id` in a request
-would be a tenant-isolation bug. IndexedDB keeps the "Worker stores nothing" property intact and
-ships sooner; the store sits behind an interface so a later move to KV touches one module.
-Snapshots are keyed by account, capped at 20 each, with per-item and purge-all deletion, and the
-diff reuses `describeRule` so rule changes read as sentences rather than JSON.
 
 ---
 

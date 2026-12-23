@@ -21,6 +21,7 @@ import { registerWorkersRoutes } from "./routes/workers";
 import { registerCacheRoutes } from "./routes/cache";
 import { registerAuditRoutes } from "./routes/audit";
 import { registerShieldsRoutes } from "./routes/shields";
+import { registerPolicyConfigRoutes } from "./routes/policy-config";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -59,6 +60,7 @@ registerWorkersRoutes(app);
 registerCacheRoutes(app);
 registerAuditRoutes(app);
 registerShieldsRoutes(app);
+registerPolicyConfigRoutes(app);
 registerDocsRoutes(app);
 
 // Static assets fallback
