@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GroupsPage } from "../../web/src/features/access/GroupsPage";
 import type { CfApp, CfGroup, CfPolicy } from "../../web/src/types";
@@ -97,6 +97,22 @@ describe("GroupsPage tabs", () => {
 		expect(screen.queryByText(/Raw JSON/i)).not.toBeInTheDocument();
 		await userEvent.click(screen.getByText("Staff only"));
 		expect(screen.getByText(/Raw JSON/i)).toBeInTheDocument();
+	});
+
+	it("keeps focus on the same policy when the table is re-sorted", async () => {
+		renderPage({
+			reusablePolicies: [
+				{ id: "a", name: "Alpha", decision: "allow", updated_at: "2026-01-01T00:00:00Z" },
+				{ id: "z", name: "Zulu", decision: "allow", updated_at: "2026-09-01T00:00:00Z" },
+			],
+		});
+		const first = () => screen.getAllByRole("row")[1];
+		const zulu = first();
+		expect(zulu).toHaveTextContent("Zulu");
+		zulu.focus();
+		fireEvent.click(within(screen.getByRole("columnheader", { name: /name/i })).getByText(/name/i));
+		expect(first()).toHaveTextContent("Alpha");
+		expect(zulu).toHaveFocus();
 	});
 
 	it("filters the table by search", async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyRow } from "../../components/EmptyState";
 import { BTN_SECONDARY, FOCUS_ROW, SEARCH_INPUT } from "../../lib/ui";
 import {
@@ -487,9 +487,8 @@ export function PoliciesTable({ policies, usedBy, loading, ctx, columnVisibility
 									const { policy } = row.original;
 									const isOpen = expanded === policy.id;
 									return (
-										<>
+										<Fragment key={row.id}>
 											<tr
-												key={row.id}
 												onClick={() => setExpanded(isOpen ? null : policy.id)}
 												onKeyDown={(e) => {
 													if (e.key === "Enter" || e.key === " ") {
@@ -508,7 +507,7 @@ export function PoliciesTable({ policies, usedBy, loading, ctx, columnVisibility
 												))}
 											</tr>
 											{isOpen && (
-												<tr key={`${row.id}-detail`} className="border-b border-zinc-100 bg-zinc-50/60 dark:border-zinc-800/60 dark:bg-zinc-800/20">
+												<tr className="border-b border-zinc-100 bg-zinc-50/60 dark:border-zinc-800/60 dark:bg-zinc-800/20">
 													<td colSpan={Math.max(visibleCount, 1)} className="px-4 py-4">
 														<RuleList policy={policy} ctx={ctx} />
 														<details className="mt-3">
@@ -522,7 +521,7 @@ export function PoliciesTable({ policies, usedBy, loading, ctx, columnVisibility
 													</td>
 												</tr>
 											)}
-										</>
+										</Fragment>
 									);
 								})
 							)}
