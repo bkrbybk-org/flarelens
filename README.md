@@ -714,7 +714,8 @@ assertion would print real account data into them.
    there are uncommitted changes, or if the branch does not contain the latest `main` (deploying it
    would roll production back). `SKIP_CI_GATE=1` overrides it, for a GitHub outage or a rollback.
 4. `npm run verify:live`: waits until the site serves the local build, then runs the live E2E suite.
-5. Fast-forward `main` to the branch and push.
+5. Fast-forward `main` to the branch and push. GitHub refuses the push unless `check`, `browser` and
+   `audit` have passed on that commit (repository ruleset "main needs green CI", no bypass).
 
 **Before the first push from a clone,** run `npm run hooks`. It turns on
 [scripts/name-scan.mjs](scripts/name-scan.mjs), which stops a push whose commits contain a name from
